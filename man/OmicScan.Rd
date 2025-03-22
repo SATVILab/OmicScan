@@ -102,14 +102,20 @@ based on a multi-step process involving several statistical and
 machine learning algorithms.
 }
 \examples{
-OmicScan(metaData,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
-   contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
-   batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
-   normalizeMethod = 'vom', filterExprMat = FALSE, 
-  cpmThresFilterExprMat = 0.2, HedgesEffSizeThres = 0.5, Pearson.r.thres = 0.5,
-  rfeMethod = 'svmLinear',prop.topGenes.RFE = 0.10,wilcox.p.value = 1e-3, 
-   geneFilterMethod = c('pearson.r','hedges.g','deg'),
-   maxSignSize = 10, variable = "Gene",trainModel = c('SVM','RF','XGBoost','KNN'),
-   geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
-   permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8,...)
+data(gene_counts)
+
+res <- OmicScan(gene_counts,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
+     contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
+     batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
+     normalizeMethod = 'vom', filterExprMat = FALSE, 
+     cpmThresFilterExprMat = 0.2, HedgesEffSizeThres = 0.5, Pearson.r.thres = 0.5,
+     rfeMethod = 'svmLinear',prop.topGenes.RFE = 0.10,wilcox.p.value = 1e-3, 
+     geneFilterMethod = c('pearson.r','hedges.g','deg'),
+     maxSignSize = 10, variable = "Gene",trainModel = 'SVM',
+     geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
+     permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8)
+
+print(res$final.signature)
+print(res$performance.metric)
+
 }
