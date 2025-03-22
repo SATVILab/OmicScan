@@ -44,7 +44,6 @@
 #' maxSignSize = 10, variable = "Gene",trainModel = c('SVM','RF','XGBoost','KNN'),
 #' geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
 #' permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8)
-#' 
 #' @export
 OmicScan <- function(expMat, 
     metaData, 
