@@ -34,7 +34,11 @@
 #' @param resampleSize.geneFilter A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'resampleSize.geneFilter' times.
 #' @param proportion.top.CV.genes A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.
 #' @examples
-#' OmicScan(metaData,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
+#' #' data(gene_counts)
+#' head(gene_counts)
+#' "gene_counts"
+#' 
+#' OmicScan(gene_counts,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
 #'    contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
 #'    batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
 #'    normalizeMethod = 'vom', filterExprMat = FALSE, 
