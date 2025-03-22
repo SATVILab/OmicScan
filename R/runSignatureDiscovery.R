@@ -33,17 +33,19 @@
 #' @param permut.import.ratio A numeric value for weight (ratio) of Permutation importance score to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.
 #' @param resampleSize.geneFilter A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'resampleSize.geneFilter' times.
 #' @param proportion.top.CV.genes A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.
-
-
-
-
-
-satviDataPath="/Volumes/SATVI/Projects/RePORT/RePORT2B"
-outputPath="/Users/denisawany/Dropbox/Work/SATVI/RePORT"
-pipelinePath <- "/Users/denisawany/Dropbox/Work/SATVI/analysisPipelines"
-
-
-runSignatureDiscovery <- function(expMat, 
+#' @examples
+#' OmicScan(metaData,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
+#'    contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
+#'    batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
+#'    normalizeMethod = 'vom', filterExprMat = FALSE, 
+#'   cpmThresFilterExprMat = 0.2, HedgesEffSizeThres = 0.5, Pearson.r.thres = 0.5,
+#'   rfeMethod = 'svmLinear',prop.topGenes.RFE = 0.10,wilcox.p.value = 1e-3, 
+#'    geneFilterMethod = c('pearson.r','hedges.g','deg'),
+#'    maxSignSize = 10, variable = "Gene",trainModel = c('SVM','RF','XGBoost','KNN'),
+#'    geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
+#'    permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8,...)
+#' @export
+OmicScan <- function(expMat, 
     metaData, 
     sampleID = 'PID',
     phenotype = 'Phenotype',
