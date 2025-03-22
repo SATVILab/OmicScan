@@ -34,20 +34,17 @@
 #' @param resampleSize.geneFilter A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'resampleSize.geneFilter' times.
 #' @param proportion.top.CV.genes A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.
 #' @examples
-#' #' data(gene_counts)
-#' head(gene_counts)
-#' "gene_counts"
+#' res <- OmicScan(gene_counts,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
+#' contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
+#' batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
+#' normalizeMethod = 'vom', filterExprMat = FALSE, 
+#' cpmThresFilterExprMat = 0.2, HedgesEffSizeThres = 0.5, Pearson.r.thres = 0.5,
+#' rfeMethod = 'svmLinear',prop.topGenes.RFE = 0.10,wilcox.p.value = 1e-3, 
+#' geneFilterMethod = c('pearson.r','hedges.g','deg'),
+#' maxSignSize = 10, variable = "Gene",trainModel = c('SVM','RF','XGBoost','KNN'),
+#' geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
+#' permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8)
 #' 
-#' OmicScan(gene_counts,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
-#'    contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
-#'    batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
-#'    normalizeMethod = 'vom', filterExprMat = FALSE, 
-#'   cpmThresFilterExprMat = 0.2, HedgesEffSizeThres = 0.5, Pearson.r.thres = 0.5,
-#'   rfeMethod = 'svmLinear',prop.topGenes.RFE = 0.10,wilcox.p.value = 1e-3, 
-#'    geneFilterMethod = c('pearson.r','hedges.g','deg'),
-#'    maxSignSize = 10, variable = "Gene",trainModel = c('SVM','RF','XGBoost','KNN'),
-#'    geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
-#'    permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8,...)
 #' @export
 OmicScan <- function(expMat, 
     metaData, 
