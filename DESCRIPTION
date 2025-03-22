@@ -1,0 +1,36 @@
+Package: OmicScan
+Title: What the Package Does (One Line, Title Case)
+Version: 0.0.0.9000
+Authors@R: 
+    person("Denis", "Awany", , "denis.awany@uct.ac.za", role = c("aut", "cre"))
+Description: This function processes RNA-seq data to identify potential biomarkers based on a multi-step process involving several statistical and machine learning algorithms.
+License: `use_mit_license()`
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Imports: 
+    caret,
+    class,
+    DALEX,
+    DALEXtra,
+    DESeq2,
+    doParallel,
+    dplyr,
+    e1071,
+    edgeR,
+    effsize,
+    iml,
+    isotone,
+    leaps,
+    limma,
+    ModelMetrics,
+    randomForest,
+    reticulate,
+    rsample,
+    SHAPforxgboost,
+    shapviz,
+    stringr,
+    tibble,
+    tidyr,
+    vip,
+    xgboost
