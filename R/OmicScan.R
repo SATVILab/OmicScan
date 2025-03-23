@@ -87,7 +87,7 @@ OmicScan <- function(expMat,
     welcome <- function(){
         message("\n");
         message("*************************************************");
-        message("*              signatureMiner v1.0              *");
+        message("*                  OmicScan                     *");
         message("*                                               *");
         message("* South African Tuberculosis Vaccine Initiative *");
         message("*   Bioanalytical Node (SATVI-BAN)              *");
