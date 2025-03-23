@@ -33,6 +33,7 @@
 #' @param permut.import.ratio A numeric value for weight (ratio) of Permutation importance score to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.
 #' @param resampleSize.geneFilter A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'resampleSize.geneFilter' times.
 #' @param proportion.top.CV.genes A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.
+#' @return A list of analysis results, including the best fignature, performance metric for all possible signatures, and the training and testing data used for model fitting.
 #' @examples
 #' data(gene_counts)
 #' 

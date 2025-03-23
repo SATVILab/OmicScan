@@ -96,6 +96,9 @@ OmicScan(
 
 \item{proportion.top.CV.genes}{A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.}
 }
+\value{
+A list of analysis results, including the best fignature, performance metric for all possible signatures, and the training and testing data used for model fitting.
+}
 \description{
 This function processes RNA-seq data to identify potential biomarkers
 based on a multi-step process involving several statistical and
