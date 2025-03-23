@@ -4,17 +4,17 @@
 #' This function processes RNA-seq data to identify potential biomarkers 
 #' based on a multi-step process involving several statistical and 
 #' machine learning algorithms.
-#' @param expMat Gene expression data with genes in rows and samples in columns
+#' @param expMat Gene expression data with genes in rows and samples in columns.
 #' @param metaData A dataframe or matrix of metadata with columns containing variables. 
 #' @param sampleID A string for the name of variable in metaData that contain sample IDs/names that are the the names of columns in expMat.
-#' @param phenotype A string for the name of variable in outcome that contains case/control outcome
+#' @param phenotype A string for the name of variable in outcome that contains case/control outcome.
 #' @param cohort A string for the name of variable that contains study cohorts to be used for signature discovery. Only used when several cohorts are being analyzed and bach-adjustment for cohort is to be performed.
 #' @param contr A string for reference/baseline valuefor the outcome variable in phenotype.
 #' @param trainingSize A numeric value (0-1) for the proportion of discovery data to be used for signature discovery. Default is 0.70.
 #' @param batchCorrect Logical, whether or not to perform batch-correction.
-#' @param batchVariable A string for the name of variable to use for batch adjustment. Required if batchCorrect is TRUE
+#' @param batchVariable A string for the name of variable to use for batch adjustment. Required if batchCorrect is TRUE.
 #' @param covariate A string for the name of a covariate to use in the signature discovery. Must be present in column names in metaData. Only 1 covariate implemented.
-#' @param normalizeData Logical, whether or not to normalize the expression data. Default is TRUE
+#' @param normalizeData Logical, whether or not to normalize the expression data. Default is TRUE.
 #' @param normalizeMethod A string for the methd to use for normalizing the expression data. Required if normalizeData is TRUE. either 'voom', 'cpm', 'log2-cpm', or 'vst'.
 #' @param filterExprMat Logical, whether or not to for filter out lowly-expressed genes. Default to FALSE. Genes with zero expression across all samples are filtered out regardless of this setting.
 #' @param cpmThresFilterExprMat A numeric value for the CPM threshold to to use when filtering the expression data. Defaults to 0.2. Only used when filterExprMat is TRUE.
@@ -22,14 +22,14 @@
 #' @param Pearson.r.thres A numeric value for the value of the Pearson coefficient to use for gene pre-filtering.
 #' @param rfeMethod A string for recursive feature elimination (RFE) method to use for gene pre-filtering. Defaults to 'svmLinear'. Compatible with inputs from the 'caret' package.
 #' @param prop.topGenes.RFE A numeric value for the proportion of top genes to retain when gene pre-filtering by RFE. Defaults to 0.10.
-#' @param wilcox.p.value A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.05.
-#' @param geneFilterMethod A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r','hedges.g','deg', 'rfe' or 'wilcox.test'. Defaults to c('pearson.r','hedges.g','deg')
-#' @param maxSignSize A numeric value for the desired maximum number of elements in the final signature. Final signature may have less number of genes. Defaults to 10 for parsimony. Note that larger number would require substantial time to to seach optimal combination set.
+#' @param wilcox.p.value A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.001.
+#' @param geneFilterMethod A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r', 'hedges.g', 'deg', 'rfe' or 'wilcox.test'. Defaults to c('pearson.r', 'hedges.g', 'deg').
+#' @param maxSignSize A numeric value for the desired maximum number of elements in the final signature. Final signature may have less number of genes. Defaults to 10 for parsimony. Note that larger number would require substantial time to to search optimal combination set.
 #' @param variable A string for name of variable being analyzed (now names in expMat). Default is 'Gene'
-#' @param trainModel A vector for suite of machine learning models to use for model fitting and signature disocvery. A vector of one or more of either 'SVM','RF','XGBoost' or 'KNN'.
-#' @param geneFoldChange A numeric value for teh fold change for differential expression analysis.
+#' @param trainModel A vector for suite of machine learning models to use for model fitting and signature discovery. A vector of one or more of either 'SVM', 'RF', 'XGBoost' or 'KNN'.
+#' @param geneFoldChange A numeric value for the fold change for differential expression analysis.
 #' @param genePvalue A numeric value for p.value threshold when pre-filtering genes by differential expression analysis. Defaults to 0.05.
-#' @param shapley.ratio A numeric value for weight (ratio) of Shapley value to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.
+#' @param shapley.ratio A numeric value for weight (ratio) of Shapley value to use for ranking signatures.  Ranges 0-1. Note  shapley.ratio + permut.import.ratio must equal 1.
 #' @param permut.import.ratio A numeric value for weight (ratio) of Permutation importance score to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.
 #' @param resampleSize.geneFilter A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'resampleSize.geneFilter' times.
 #' @param proportion.top.CV.genes A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.

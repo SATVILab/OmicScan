@@ -38,13 +38,13 @@ OmicScan(
 )
 }
 \arguments{
-\item{expMat}{Gene expression data with genes in rows and samples in columns}
+\item{expMat}{Gene expression data with genes in rows and samples in columns.}
 
 \item{metaData}{A dataframe or matrix of metadata with columns containing variables.}
 
 \item{sampleID}{A string for the name of variable in metaData that contain sample IDs/names that are the the names of columns in expMat.}
 
-\item{phenotype}{A string for the name of variable in outcome that contains case/control outcome}
+\item{phenotype}{A string for the name of variable in outcome that contains case/control outcome.}
 
 \item{cohort}{A string for the name of variable that contains study cohorts to be used for signature discovery. Only used when several cohorts are being analyzed and bach-adjustment for cohort is to be performed.}
 
@@ -54,11 +54,11 @@ OmicScan(
 
 \item{batchCorrect}{Logical, whether or not to perform batch-correction.}
 
-\item{batchVariable}{A string for the name of variable to use for batch adjustment. Required if batchCorrect is TRUE}
+\item{batchVariable}{A string for the name of variable to use for batch adjustment. Required if batchCorrect is TRUE.}
 
 \item{covariate}{A string for the name of a covariate to use in the signature discovery. Must be present in column names in metaData. Only 1 covariate implemented.}
 
-\item{normalizeData}{Logical, whether or not to normalize the expression data. Default is TRUE}
+\item{normalizeData}{Logical, whether or not to normalize the expression data. Default is TRUE.}
 
 \item{normalizeMethod}{A string for the methd to use for normalizing the expression data. Required if normalizeData is TRUE. either 'voom', 'cpm', 'log2-cpm', or 'vst'.}
 
@@ -74,21 +74,21 @@ OmicScan(
 
 \item{prop.topGenes.RFE}{A numeric value for the proportion of top genes to retain when gene pre-filtering by RFE. Defaults to 0.10.}
 
-\item{wilcox.p.value}{A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.05.}
+\item{wilcox.p.value}{A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.001.}
 
-\item{geneFilterMethod}{A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r','hedges.g','deg', 'rfe' or 'wilcox.test'. Defaults to c('pearson.r','hedges.g','deg')}
+\item{geneFilterMethod}{A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r', 'hedges.g', 'deg', 'rfe' or 'wilcox.test'. Defaults to c('pearson.r', 'hedges.g', 'deg').}
 
-\item{maxSignSize}{A numeric value for the desired maximum number of elements in the final signature. Final signature may have less number of genes. Defaults to 10 for parsimony. Note that larger number would require substantial time to to seach optimal combination set.}
+\item{maxSignSize}{A numeric value for the desired maximum number of elements in the final signature. Final signature may have less number of genes. Defaults to 10 for parsimony. Note that larger number would require substantial time to to search optimal combination set.}
 
 \item{variable}{A string for name of variable being analyzed (now names in expMat). Default is 'Gene'}
 
-\item{trainModel}{A vector for suite of machine learning models to use for model fitting and signature disocvery. A vector of one or more of either 'SVM','RF','XGBoost' or 'KNN'.}
+\item{trainModel}{A vector for suite of machine learning models to use for model fitting and signature discovery. A vector of one or more of either 'SVM', 'RF', 'XGBoost' or 'KNN'.}
 
-\item{geneFoldChange}{A numeric value for teh fold change for differential expression analysis.}
+\item{geneFoldChange}{A numeric value for the fold change for differential expression analysis.}
 
 \item{genePvalue}{A numeric value for p.value threshold when pre-filtering genes by differential expression analysis. Defaults to 0.05.}
 
-\item{shapley.ratio}{A numeric value for weight (ratio) of Shapley value to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.}
+\item{shapley.ratio}{A numeric value for weight (ratio) of Shapley value to use for ranking signatures.  Ranges 0-1. Note  shapley.ratio + permut.import.ratio must equal 1.}
 
 \item{permut.import.ratio}{A numeric value for weight (ratio) of Permutation importance score to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.}
 
