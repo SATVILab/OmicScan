@@ -18,7 +18,7 @@
 #' @param normalizeMethod A string for the methd to use for normalizing the expression data. Required if normalizeData is TRUE. either 'voom', 'cpm', 'log2-cpm', or 'vst'.
 #' @param filterExprMat Logical, whether or not to for filter out lowly-expressed genes. Default to FALSE. Genes with zero expression across all samples are filtered out regardless of this setting.
 #' @param cpmThresFilterExprMat A numeric value for the CPM threshold to to use when filtering the expression data. Defaults to 0.2. Only used when filterExprMat is TRUE.
-#' @param HedgesEffSizeThres A numeric value for absolute value of Gedges'g effect size to use for gene pre-filtering.
+#' @param HedgesEffSizeThres A numeric value for absolute value of Hedges'g effect size to use for gene pre-filtering.
 #' @param Pearson.r.thres A numeric value for the value of the Pearson coefficient to use for gene pre-filtering.
 #' @param rfeMethod A string for recursive feature elimination (RFE) method to use for gene pre-filtering. Defaults to 'svmLinear'. Compatible with inputs from the 'caret' package.
 #' @param prop.topGenes.RFE A numeric value for the proportion of top genes to retain when gene pre-filtering by RFE. Defaults to 0.10.

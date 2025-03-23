@@ -66,7 +66,7 @@ OmicScan(
 
 \item{cpmThresFilterExprMat}{A numeric value for the CPM threshold to to use when filtering the expression data. Defaults to 0.2. Only used when filterExprMat is TRUE.}
 
-\item{HedgesEffSizeThres}{A numeric value for absolute value of Gedges'g effect size to use for gene pre-filtering.}
+\item{HedgesEffSizeThres}{A numeric value for absolute value of Hedges'g effect size to use for gene pre-filtering.}
 
 \item{Pearson.r.thres}{A numeric value for the value of the Pearson coefficient to use for gene pre-filtering.}
 
