@@ -10,7 +10,7 @@ To install the package from GitHub, use:
 # Install devtools if not already installed
 install.packages("devtools")
 
-# Install mypackage from GitHub
+# Install OmicScan from GitHub
 devtools::install_github("AwanyDenis/OmicScan")
 
 # Once installed, load it via
