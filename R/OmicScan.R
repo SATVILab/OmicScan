@@ -1,88 +1,98 @@
-
 #' Biomarker Identification from RNA-seq Data
 #'
-#' This function processes RNA-seq data to identify potential biomarkers 
+#' This function processes RNA-seq expression data to identify potential biomarkers 
 #' based on a multi-step process involving several statistical and 
 #' machine learning algorithms.
-#' @param expMat Gene expression data with genes in rows and samples in columns.
-#' @param metaData A dataframe or matrix of metadata with columns containing variables. 
+#' @param expMat Gene expression data with genes in rows and samples in columns. It is expected to be raw count data (not normalized).
+#' @param metaData A dataframe or matrix of metadata with columns containing variables.
 #' @param sampleID A string for the name of variable in metaData that contain sample IDs/names that are the the names of columns in expMat.
 #' @param phenotype A string for the name of variable in outcome that contains case/control outcome.
-#' @param cohort A string for the name of variable that contains study cohorts to be used for signature discovery. Only used when several cohorts are being analyzed and bach-adjustment for cohort is to be performed.
+#' @param cohort A string for the name of variable that contains study cohorts to be used for signature discovery. When provided, it is used to (1) perform stratified sampling ensuring samples from different sources/batches are included in the training & testing sets, and for (2) batch correction (when batchCorrect=TRUE).
 #' @param contr A string for reference/baseline valuefor the outcome variable in phenotype.
-#' @param trainingSize A numeric value (0-1) for the proportion of discovery data to be used for signature discovery. Default is 0.70.
+#' @param trainingSize A numeric value (0-1) for the proportion of discovery data to be used for training. Default is 0.80 (meaning 80% for training, 20% for testing).
 #' @param batchCorrect Logical, whether or not to perform batch-correction.
 #' @param batchVariable A string for the name of variable to use for batch adjustment. Required if batchCorrect is TRUE.
 #' @param covariate A string for the name of a covariate to use in the signature discovery. Must be present in column names in metaData. Only 1 covariate implemented.
 #' @param normalizeData Logical, whether or not to normalize the expression data. Default is TRUE.
-#' @param normalizeMethod A string for the methd to use for normalizing the expression data. Required if normalizeData is TRUE. either 'voom', 'cpm', 'log2-cpm', or 'vst'.
+#' @param normalizeMethod A string for the methd to use for normalizing the expression data. Required if normalizeData is TRUE. either 'log2-cpm', 'voom', 'vst', or 'cpm'. Default is 'log2-cpm'.
 #' @param filterExprMat Logical, whether or not to for filter out lowly-expressed genes. Default to FALSE. Genes with zero expression across all samples are filtered out regardless of this setting.
 #' @param cpmThresFilterExprMat A numeric value for the CPM threshold to to use when filtering the expression data. Defaults to 0.2. Only used when filterExprMat is TRUE.
-#' @param HedgesEffSizeThres A numeric value for absolute value of Hedges'g effect size to use for gene pre-filtering.
-#' @param Pearson.r.thres A numeric value for the value of the Pearson coefficient to use for gene pre-filtering.
+#' @param HedgesEffSizeThres A numeric value for absolute value of Hedges'g effect size to use for gene pre-filtering. Defaults to 0.6.
+#' @param Pearson.r.thres A numeric value for the value of the Pearson coefficient to use for gene pre-filtering. Defaults to 0.6.
 #' @param rfeMethod A string for recursive feature elimination (RFE) method to use for gene pre-filtering. Defaults to 'svmLinear'. Compatible with inputs from the 'caret' package.
 #' @param prop.topGenes.RFE A numeric value for the proportion of top genes to retain when gene pre-filtering by RFE. Defaults to 0.10.
-#' @param wilcox.p.value A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.001.
-#' @param geneFilterMethod A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r', 'hedges.g', 'deg', 'rfe' or 'wilcox.test'. Defaults to c('pearson.r', 'hedges.g', 'deg').
+#' @param Wilcox.p.value A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.01.
+#' @param tTest.p.value A numeric value for p.value threshold when pre-filtering genes by parametric t-test. Defaults to 0.01.
+#' @param geneFilterMethod A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r' for magnitude of Pearson correlation coefficient, 'hedges.g' for Hedge's g effect size, 'deg' for classical diffferential expression of genes, 'rfe' for recursive feature elimination, 't.test' for parametric t-test, 'boruta' for Boruta algorithm (based on Random Forest), 'wilcox.test' for Wilcoxon rank-sum test. Defaults to c('hedges.g', 't.test','boruta').
 #' @param maxSignSize A numeric value for the desired maximum number of elements in the final signature. Final signature may have less number of genes. Defaults to 10 for parsimony. Note that larger number would require substantial time to to search optimal combination set.
-#' @param variable A string for name of variable being analyzed (now names in expMat). Default is 'Gene'
 #' @param trainModel A vector for suite of machine learning models to use for model fitting and signature discovery. A vector of one or more of either 'SVM', 'RF', 'XGBoost' or 'KNN'.
-#' @param geneFoldChange A numeric value for the fold change for differential expression analysis.
+#' @param signRefinementModel A string for the method to be used to obtain the most parsimonious signature. Possible values are 'greedy.forward' for greedy forward search, 'greedy.backward' for greedy backward search, or 'combinatorial' for any and all random possible combinations of variables. Default is 'greedy.forward'
+#' @param geneFoldChange A numeric value for the fold change for differential expression analysis. Defaults to 1.
 #' @param genePvalue A numeric value for p.value threshold when pre-filtering genes by differential expression analysis. Defaults to 0.05.
-#' @param shapley.ratio A numeric value for weight (ratio) of Shapley value to use for ranking signatures.  Ranges 0-1. Note  shapley.ratio + permut.import.ratio must equal 1.
-#' @param permut.import.ratio A numeric value for weight (ratio) of Permutation importance score to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.
-#' @param resampleSize.geneFilter A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'resampleSize.geneFilter' times.
-#' @param proportion.top.CV.genes A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.
+#' @param shapley.ratio A numeric value for weight (ratio) of [Shapley value](https://doi.org/10.1038/s42256-019-0138-9) to use for ranking signatures.  Ranges 0-1. Note  shapley.ratio + permut.import.ratio must equal 1.
+#' @param permut.import.ratio A numeric value for weight (ratio) of [Permutation importance score](https://doi.org/10.1109/ACCESS.2025.3544625)  to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.
+#' @param crossValidateGeneFiltering Logical, whether or not to perform cross validation when prefiltering to retain top relavant variables. Defaults to FALSE.
+#' @param nCV A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'nCV' times. Dafaults to 10. Only used when crossValidateGeneFiltering=TRUE.
+#' @param proportion.top.CV.genes A numeric value for the proportion of CV folds ('nCV') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1. Dafaults to 0.8 to retain variables observed in 80% of all CV folds. Only used when crossValidateGeneFiltering=TRUE.
+#' @param signRefinement.testData.ratio A numeric value [0-1]. The relative proportion of discovery test, in relation to discovery training, datasets used for refining the final variable set to obtain the most parsimonious biomarker. Sum of signRefinement.testData.ratio and signRefinement.trainData.ratio must be 1. Default=1 to use only performance in test set for biomarker refinement.
+#' @param signRefinement.trainData.ratio A numeric value [0-1]. The relative proportion of discovery training, in relation to discovery test, datasets used for refining the final variable set to obtain the most parsimonious biomarker. Sum of signRefinement.testData.ratio and signRefinement.trainData.ratio must be 1. Default=0 to use only performance in test set for biomarker refinement.
+#' @param AUC.plot.colour A string for the the colour to use for the AUC plot for predictive performance on discovery test data. If NULL (default), it is set to 'red'.
+#' @param min.auc.threshold A numeric value for the minimum threshold for AUC improvement when performing greedy forward or backward search for the most parsimonious biomarker. Defaults to 0.10. Recommended to be <= 0.3; larger values would result in very parsimonious but most likely poor performing biomarkers, whereas very small values would result in very large biomarkers.
+
 #' @return A list of analysis results, including the best fignature, performance metric for all possible signatures, and the training and testing data used for model fitting.
 #' @examples
 #' data(gene_counts)
 #' 
 #' res <- OmicScan(gene_counts,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
-#'      contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
-#'      batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
-#'      normalizeMethod = 'vom', filterExprMat = FALSE, 
-#'      cpmThresFilterExprMat = 0.2, HedgesEffSizeThres = 0.5, Pearson.r.thres = 0.5,
-#'      rfeMethod = 'svmLinear',prop.topGenes.RFE = 0.10,wilcox.p.value = 1e-3, 
-#'      geneFilterMethod = c('pearson.r','hedges.g','deg'),
-#'      maxSignSize = 10, variable = "Gene",trainModel = 'SVM',
-#'      geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
-#'      permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8)
-#'
+#'      contr = 'Control', trainingSize=0.8, batchCorrect = FALSE,
+#'   batchVariable = NULL, covariate = NULL,
+#'   trainModel = c('SVM'),
+#'   signRefinementModel = 'greedy.forward')
+#' 
 #' print(res$final.signature)
 #' print(res$performance.metric)
 #' 
 #' @export
 OmicScan <- function(expMat, 
     metaData, 
-    sampleID = 'PID',
-    phenotype = 'Phenotype',
+    sampleID,
+    phenotype,
     cohort = NULL, 
-    contr = 'Control', 
-    trainingSize=0.7, 
+    contr,
+    trainingSize=0.8, 
     batchCorrect = FALSE,
     batchVariable = NA, 
     covariate = NULL, 
     normalizeData  = TRUE, 
-    normalizeMethod = 'vom', 
+    normalizeMethod = 'log2-cpm',
     filterExprMat = FALSE, 
     cpmThresFilterExprMat = 0.2, 
-    HedgesEffSizeThres = 0.5, 
-    Pearson.r.thres = 0.5,
+    HedgesEffSizeThres = 0.6, 
     rfeMethod = 'svmLinear', 
     prop.topGenes.RFE = 0.10, 
-    wilcox.p.value = 1e-3, 
-    geneFilterMethod = c('pearson.r','hedges.g','deg'),
-    maxSignSize = 10, 
-    variable = "Gene",
-    trainModel = c('SVM','RF','XGBoost','KNN'),
-    geneFoldChange = 0.2, 
-    genePvalue = 0.05, 
-    shapley.ratio = 0.5, 
-    permut.import.ratio = 0.5, 
-    resampleSize.geneFilter = 10, 
+    crossValidateGeneFiltering = TRUE,
+    nCV = 10, 
     proportion.top.CV.genes = 0.8,
+    Wilcox.p.value = 0.01, 
+    tTest.p.value = 0.01,
+    Pearson.r.thres = 0.6,
+    Pearson.p.value = 0.01,
+    geneFoldChange = 1, 
+    genePvalue = 0.05, 
+    geneFilterMethod = c('hedges.g', 't.test','boruta'),
+    maxSignSize = 10, 
+    trainModel = 'SVM',
+    signRefinementModel = 'greedy.forward',
+    shapley.ratio = 0.5, 
+    permut.import.ratio = 0.5,
+    signRefinement.testData.ratio = 1,
+    signRefinement.trainData.ratio = 0,
+    AUC.plot.colour = NULL,
+    min.auc.threshold = 0.10,
     ...
     ) {
+
+    start.time = proc.time()[3] # time the duration of the code execution.
 
     welcome <- function(){
         message("\n");
@@ -90,7 +100,7 @@ OmicScan <- function(expMat,
         message("*                  OmicScan                     *");
         message("*                                               *");
         message("* South African Tuberculosis Vaccine Initiative *");
-        message("*   Bioanalytical Node (SATVI-BAN)              *");
+        message("*      Bioanalytical Node (SATVI-BAN)           *");
         message("*         University of Cape Town               *");
         message("*************************************************");
         message("\n");
@@ -98,10 +108,12 @@ OmicScan <- function(expMat,
 
     welcome()
 
+    cat("Run date: ", format(Sys.time()), "\n\n")
+
     required_packages <- c('dplyr','tidyr','tibble','randomForest','caret',
         'rsample', 'effsize', 'leaps','doParallel', 'e1071','reticulate', 'xgboost', 
         'SHAPforxgboost', 'shapviz','class', 'iml', 'stringr','DALEX', 'DALEXtra', 
-        'ModelMetrics', 'isotone', 'vip','DESeq2','edgeR','limma')
+        'ModelMetrics', 'isotone', 'vip','DESeq2','edgeR','limma','Boruta')
     
     missing_packages <- required_packages[!required_packages %in% installed.packages()[, "Package"]]
   
@@ -113,6 +125,33 @@ OmicScan <- function(expMat,
 
     # Load each package dynamically
     invisible(lapply(required_packages, library, character.only = TRUE))
+
+    variable = "Gene"
+    main_func_call <- match.call()
+
+    #####################################
+    # CHECK AND VALIDATE USER INPUTS
+    #####################################
+    if(!normalizeData){warning("\nNormalizeData set to FALSE. It must be set to TRUE if the expression data is a non-normalized count data.\n")}
+
+    if(missing(expMat)){stop("expMat is missing, please provide it to continue")}
+    if(missing(metaData)){stop("metaData is missing, please provide it to continue")}
+    if(missing(sampleID)){stop("sampleID is missing, please provide it to continue")}
+    if(missing(phenotype)){stop("phenotype is missing, please provide it to continue")}
+    if(missing(contr)){stop("contr is missing, please provide it to continue")}
+    
+    is_tabular_explicit <- function(x) {
+        inherits(x, c("data.frame", "matrix", "tbl_df", "data.table"))
+    }
+
+    if(!is_tabular_explicit(expMat) | !is_tabular_explicit(metaData)){
+        stop("\nexpMat and metaData must be of class 'data.frame', 'matrix', 'tbl_df', or 'data.table' \n")}
+
+    if(!is.vector(sampleID) | !is.vector(phenotype) | !is.vector(contr)){
+        stop("\n'sampleID', 'phenotype', and 'contr' must be vectors. \n")
+    }
+
+    if(sum(shapley.ratio, permut.import.ratio) !=1){stop("\nInvalid input! Sum of 'shapley.ratio' and 'permut.import.ratio' must be equal to 1. \n")}
 
 
     ######################################
@@ -163,21 +202,20 @@ OmicScan <- function(expMat,
     # function to run differential gene expression
     runDEG <- function(countMat, #raw counts data with genes in rows and samples in columns
         metaData,
-        phenotype = 'Phenotype', 
-        contr = 'Control', 
+        phenotype, 
+        contr, 
         covariate = NULL,
         filter_genes = FALSE,
         filter_method = 'variance', # 'variance', or 'cpm',
         variance.filter.threshold = 0.10, # proportion of genes to filter out when method is variance.
         cpm.filter.threshold = 0.5,
         outlier.filtering = TRUE,
-        variable = "Gene",
         num_top_genes_to_label = 10,
         pCutoff = 0.05, FCcutoff = 1, # p value and FC cutoff to show on volcano plot.
         custom_x_breaks = FALSE,
         x_limits = c(-5,5), x_breaks = seq(-5,5,2.5),
         custom_y_breaks = FALSE,
-        y_limits = c(0,5), y_breaks = seq(0,5,1),    ...
+        y_limits = c(0,5), y_breaks = seq(0,5,1), ...
         ) {
     
         message(crayon::blue("\n\n* * * * * * SATVI Bioanalytical Node * * * * * *\n\n"))
@@ -354,10 +392,8 @@ OmicScan <- function(expMat,
         dplyr::filter(Var1 == pheno1) |> pull(Freq)
     n_test_case <- nrow(testing_data) - n_test_contr
 
-    cat(paste0("Samples for signature signature training: n=", nrow(training_data),
-        "; (Cases/Controls = ",n_train_case,"/",n_train_contr, ")\n"))
-    cat(paste0("Samples for signature signature testing: n=", nrow(testing_data),
-        "; (Cases/Controls = ",n_test_case,"/",n_test_contr, ")\n\n"))
+    cat(paste0("Training data: ",pheno2,"=",n_train_case,", ",pheno1,'=',n_train_contr, "\n"))
+    cat(paste0("Testing data: ",pheno2,'=',n_test_case,", ",pheno1,'=',n_test_contr, "\n\n"))
 
 
     ######################################
@@ -431,7 +467,6 @@ OmicScan <- function(expMat,
     # We'll need to normalize the datasets, if input is raw gene counts/
     # or other datasets that require normalization.
     if(normalizeData){
-        cat("Prefiltering genes to retain top genes ...\n")
         # -- normalize the training data
         final_count.data_training_t <- dplyr::select(final_count.data_training, 
                 -c(all_of(c(batchVariable,phenotype,covariate)))) |> 
@@ -474,6 +509,7 @@ OmicScan <- function(expMat,
     # REGULATED GENES TO BE USED TO DEFINE THE 
     # FINAL SIGNATURE STRUCTURE
     ######################################
+    cat("Differential gene expression analysis ...\n")
     rawCount.train <- dplyr::select(final_count.data_training, 
                 -c(all_of(c(batchVariable,phenotype,covariate)))) |> 
             tibble::as_tibble() |> tibble::column_to_rownames(sampleID) |> t()
@@ -505,8 +541,8 @@ OmicScan <- function(expMat,
     # DEFINE A FUNCTION TO DO GENE PRE-FILTERING
     # IN A CROSS VALIDATION
     ###################################### 
-
-    prefilter_genes <- function(count.data_training,geneFilterMethod, ...){
+    cat("Prefiltering genes to retain top genes ...\n")
+    prefilter_genes <- function(count.data_training, geneFilterMethod, ...){
         ######################################
         #              TASK 4
         # SIGNATURE DISCCOVERY STEP 1:
@@ -528,7 +564,7 @@ OmicScan <- function(expMat,
                 c(all_of(c(batchVariable,phenotype,covariate))))
 
         if('deg' %in% geneFilterMethod){
-            cat("Performing differential gene expression analysis ...\n")
+            cat("... Performing differential gene expression analysis \n")
             suppressMessages(suppressWarnings(
                 DEG_res <- runDEG(countMat = rawCount_train, 
                     metaData = metadata_train,
@@ -572,11 +608,11 @@ OmicScan <- function(expMat,
         invalid.genes <- setdiff(all_genes, valid.genes)
         
         all_genes <- valid.genes
-        final_norm.data_training <- dplyr::select(final_norm.data_training, -c(invalid.genes))
-        final_norm.data_testing <- dplyr::select(final_norm.data_testing, -c(invalid.genes))
+        final_norm.data_training <- dplyr::select(final_norm.data_training, -c(all_of(invalid.genes)))
+        final_norm.data_testing <- dplyr::select(final_norm.data_testing, -c(all_of(invalid.genes)))
 
         if('hedges.g' %in% geneFilterMethod){
-            cat("Performing Hedges'g analysis ...\n")
+            cat("... Performing Hedges'g analysis \n")
             HedgesEffSize <- data.frame()
             for (gene in all_genes){
                 hedges_g <- effsize::cohen.d(d = final_norm.data_training[[gene]], 
@@ -585,7 +621,6 @@ OmicScan <- function(expMat,
                     data.frame(Gene = gene, estimate = hedges_g$estimate,
                         lower_ci = hedges_g$conf.int[1], upper_ci = hedges_g$conf.int[2]))
             }
-
             topGenes_HedgesEffSize <- HedgesEffSize |> 
                 dplyr::filter(abs(estimate) > HedgesEffSizeThres &
                 sign(lower_ci) == sign(upper_ci)) |>
@@ -604,7 +639,7 @@ OmicScan <- function(expMat,
         # (which is mathematically equivalent to performing a 2-sample t-test).
         # We'll use the normalized expression data.
         if('pearson.r' %in% geneFilterMethod){
-            cat("Performing Pearson's correlation analysis ...\n")
+            cat("... Performing Pearson's correlation analysis \n")
             y <- ifelse(final_norm.data_training[[phenotype]] == pheno1, 0, 1)
             PearsonCorr <- data.frame()
             for (gene in all_genes){
@@ -620,7 +655,9 @@ OmicScan <- function(expMat,
 
             topGenes_PearsonCorr <- PearsonCorr |> 
                 dplyr::filter(abs(estimate) > Pearson.r.thres &
-                sign(lower_ci) == sign(upper_ci)) |>
+                sign(lower_ci) == sign(upper_ci) &
+                p.value < Pearson.p.value
+                ) |>
                 # arrange(desc(abs(estimate))) |>
                 # head(n.topGenes.Pearson.r) |> 
                 pull(Gene)
@@ -636,7 +673,7 @@ OmicScan <- function(expMat,
         # (which is mathematically equivalent to performing a 2-sample t-test).
         # We'll use the normalized expression data.
         if('wilcox.test' %in% geneFilterMethod){
-            cat("Performing Wilcoxon analysis ...\n")
+            cat("... Performing Wilcoxon analysis \n")
             WilcoxTest <- data.frame()
             data.wilcox <- final_norm.data_training |> dplyr::rename_with(~ str_replace_all(., "-", "___"))
             for (gene in all_genes){
@@ -649,22 +686,50 @@ OmicScan <- function(expMat,
                         upper_ci = wilcox_res$conf.int[2]))
             }
             WilcoxTest$Gene <- gsub("___","-",WilcoxTest$Gene)
+            WilcoxTest$p.value <- p.adjust(WilcoxTest$p.value, method='fdr')
 
-            topGenes_WilcoxTest <- WilcoxTest |> 
-                dplyr::filter(p.value < wilcox.p.value & 
-                    sign(lower_ci) == sign(upper_ci)) |> pull(Gene)
+            topGenes_WilcoxTest <- WilcoxTest |> dplyr::filter(p.value < Wilcox.p.value & 
+                sign(lower_ci) == sign(upper_ci)) |> pull(Gene)
         }
         
+
+
         ######################################
         #              TASK 8
         # SIGNATURE DISCCOVERY STEP 1:
-        # (E) GENE PRE-FILTERING BY ABRIDGED SUBSET SELECTION # RECURSIVE FEATURE ELIMINATION
+        # (E) GENE PRE-FILTERING BY t-TEST
+        ######################################
+        if('t.test' %in% geneFilterMethod){
+            cat("... Performing t-test analysis \n")
+            tTest <- data.frame()
+            data.recoded <- final_norm.data_training |> dplyr::rename_with(~ str_replace_all(., "-", "___"))
+            for (gene in all_genes){
+                gene <- gsub("-", "___", gene)
+                formula_str <- paste(gene, "~", paste(phenotype))
+                t_res <- t.test(as.formula(formula_str), data = data.recoded)
+                tTest <- rbind(tTest,
+                    data.frame(Gene = gene, p.value = t_res$p.value,
+                        lower_ci = t_res$conf.int[2],
+                        upper_ci = t_res$conf.int[2]))
+            }
+            tTest$Gene <- gsub("___","-",tTest$Gene)
+            tTest$p.value <- p.adjust(tTest$p.value, method='fdr')
+
+            topGenes_tTest <- tTest |> dplyr::filter(p.value < tTest.p.value & 
+                sign(lower_ci) == sign(upper_ci)) |> pull(Gene)
+        }
+
+
+        ######################################
+        #              TASK 9
+        # SIGNATURE DISCCOVERY STEP 1:
+        # (F) GENE PRE-FILTERING BY ABRIDGED SUBSET SELECTION # RECURSIVE FEATURE ELIMINATION
         ######################################
         # We'll perform feature selection/reduction using abridged subset selection, where
         # we perform stepwise regression in step 1, and then followed by recursive feature elimination in step 2.
         # We'll use the normalized expression data.
         if('rfe' %in% geneFilterMethod){
-            cat("Performing Recursive Feature Elimination ...\n")
+            cat("... Performing Recursive Feature Elimination \n")
             df_tmp <- dplyr::select(final_norm.data_training, 
                     -c(all_of(c(batchVariable,covariate)))) |> 
                 tibble::column_to_rownames(sampleID) |>  
@@ -678,6 +743,27 @@ OmicScan <- function(expMat,
         }
 
 
+         ######################################
+        #              TASK 10
+        # SIGNATURE DISCCOVERY STEP 1:
+        # (G) GENE PRE-FILTERING USING BORUTA ALGORITHM
+        ######################################
+        if('boruta' %in% geneFilterMethod){
+            cat("... Variable secectiion using Boruta Algorithm \n")
+            set.seed(101)
+            df_tmp <- dplyr::select(final_norm.data_training, 
+                        -c(all_of(c(batchVariable,covariate)))) |> 
+                    tibble::column_to_rownames(sampleID) |>  
+                    dplyr::rename('Response'=all_of(phenotype)) |>
+                    mutate(Response = as.factor(Response), .before=1)
+
+            boruta_mod <- Boruta::Boruta(Response~., data=df_tmp, pValue = 0.05,
+                getImp = getImpRfZ, # getImpRfGini,
+                maxRuns=100, doTrace=0)
+            topGenes_boruta <- boruta_mod$finalDecision[boruta_mod$finalDecision %in% c("Confirmed",'Tentative')] |> names()
+
+        }
+
         # ---------------
         # Obtain genes retained from the various filtering methods
         # ---------------
@@ -686,7 +772,9 @@ OmicScan <- function(expMat,
             hedges.g = `if`('hedges.g' %in% geneFilterMethod, topGenes_HedgesEffSize, NA),
             deg = `if`('deg' %in% geneFilterMethod, topGenes_DEG, NA),
             rfe = `if`('rfe' %in% geneFilterMethod, topGenes_rfe, NA),
-            wilcox.test = `if`('wilcox.test' %in% geneFilterMethod, topGenes_WilcoxTest, NA))
+            wilcox.test = `if`('wilcox.test' %in% geneFilterMethod, topGenes_WilcoxTest, NA),
+            t.test = `if`('t.test' %in% geneFilterMethod, topGenes_tTest, NA),
+            boruta = `if`('boruta' %in% geneFilterMethod, topGenes_boruta, NA))
         
         top.gene.list_filt <- top.gene.list[names(top.gene.list) %in% geneFilterMethod]
         genes.retained.after.filter <- Reduce(intersect, top.gene.list_filt)
@@ -695,17 +783,15 @@ OmicScan <- function(expMat,
     }
 
 
-    
-    expression_data <- final_count.data_training
-    labels <- phenotype
+
+
     run_cross_validation <- function(expression_data, labels, k, ...){
         folds <- caret::createFolds(metaData[[labels]], k = k, list = TRUE)
 
+        cat("Performing cross validation to select important genes ...\n")
         # List to store top genes from each fold
         top_genes_list <- list()
         for (i in seq_along(folds)) {
-            cat("Processing Fold", i, "\n")
-            cat(".................\n")
             test_indices <- folds[[i]]
             train_indices <- setdiff(seq_len(nrow(expression_data)), test_indices)
             
@@ -715,7 +801,7 @@ OmicScan <- function(expMat,
             test_data <- expression_data[test_indices, , drop = FALSE]
             test_labels <- test_data[[labels]]
             
-            # Call your existing 'prefilter_genes' function to get top genes            
+            # Call the existing 'prefilter_genes' function to get top genes            
             prefilter_top_genes <- prefilter_genes(train_data,...)
 
             top_genes_list[[paste0("Fold_", i)]] <- prefilter_top_genes
@@ -723,28 +809,43 @@ OmicScan <- function(expMat,
 
         return(cv.gene.list = top_genes_list)
     }
-
-    geneFilterMethod <- c("deg",'pearson.r','hedges.g')
     
     # ---------------
     # Extract genes retained from the various filtering methods
     # following cross-validation. 
     # ---------------
-    cv.res.filter <- run_cross_validation(final_count.data_training, labels = phenotype, 
-        k = resampleSize.geneFilter, geneFilterMethod)
+    if(crossValidateGeneFiltering){
+        cv.res.filter <- run_cross_validation(final_count.data_training, labels = phenotype, 
+            k = nCV, geneFilterMethod)
 
-    num.retain <- round((proportion.top.CV.genes*resampleSize.geneFilter),0)
+        num.retain <- round((proportion.top.CV.genes*nCV),0)
 
-    top.genes.cv <- unlist(unname(cv.res.filter)) |> table() |>
-        as.data.frame() |> dplyr::rename('Gene'='Var1') |>
-        arrange(desc(Freq)) |> dplyr::filter(Freq >= num.retain) |>
-        pull(Gene) |> as.vector()
+        top.genes.cv <- unlist(unname(cv.res.filter)) |> table() |>
+            as.data.frame() |> dplyr::rename('Gene'='Var1') |>
+            arrange(desc(Freq)) |> dplyr::filter(Freq >= num.retain) |>
+            pull(Gene) |> as.vector()
+    }else{
+        top.genes.cv <- prefilter_genes(final_count.data_training, geneFilterMethod, ...)
+    }
+    
+    if(length(top.genes.cv) < 2){stop("\nToo few genes (< 2) genes retained after filtering. It  might be due to very stringent filtering thresholds. Try again.")}
 
-    cat("\n# # # # # # # # # # #\n\n")
-    cat("Top genes selected from pre-filtering method:\n")
-    cat("\n",length(top.genes.cv), "common genes retained after pref-filtering will be used for signature discovery.\n")
-    cat("\n# # # # # # # # # # #\n\n")
+    cat("\n==========================")
+    cat("\n",length(top.genes.cv), "top genes retained after variable selection")
+    if(length(top.genes.cv) <= 20){
+        cat("\n[",top.genes.cv, "]")
+    }else{
+        cat("\n[",top.genes.cv[1:20], "...]")
+    }
+    
+    cat("\n==========================\n\n")
 
+
+
+
+    # ***********************************
+    # ***********************************
+    
     #####################################
     #####################################
     # PREPARE THE MODEL DISCOVERY DATA
@@ -771,6 +872,10 @@ OmicScan <- function(expMat,
         mutate(Response = as.factor(Response), .before=1) |>
         dplyr::select(Response, any_of(top.genes.cv))
 
+    # Sanity check!!
+    common.vars <- intersect(colnames(train_data),colnames(test_data))
+    train_data <- dplyr::select(train_data, all_of(common.vars))
+    test_data <- dplyr::select(test_data, all_of(common.vars))
 
     ######################################
     #              TASK 7
@@ -838,7 +943,7 @@ OmicScan <- function(expMat,
             method = "rf", tuneGrid = tune_grid, ntree = 1000, 
             trControl =  trainControl(method = "repeatedcv", number = 5, repeats=10))
 
-        # set.seed(1024)
+        set.seed(1024)
         rfModel <- randomForest(x=train_data[,-1], mtry = rf_tuned$bestTune$mtry,
             y = train_data[,1], ntree=1000) 
         rf_predictions <- predict(rfModel, test_data[,-1],type='prob')[,pheno2]
@@ -910,9 +1015,6 @@ OmicScan <- function(expMat,
         permutation.score_xgboost.model <- permutation.feature_xgboost |>
             dplyr::rename('permutation_score'='Importance') |>
             dplyr::select(-StDev)
-
-        # cat("A XGBoost-based model has selected the following top ", maxSignSize, " genes for further evaluation: \n")
-        # cat(xgboost_geneSignature, "\n............................\n")
     
     }
     
@@ -976,169 +1078,558 @@ OmicScan <- function(expMat,
     #     rowMeans(na.rm=TRUE)
 
     ## -- Summarize the shap values and permutation importance from various models
-    shap.values_from.models <- data.frame(Variable = top.genes.cv)
-    permut.import_from.models <- data.frame(Variable = top.genes.cv)
-    if('SVM' %in% trainModel){
-        shap.values_from.models <- left_join(shap.values_from.models, 
-            dplyr::rename(shap.score_svm.model,'svm'='shap_score') |>
-                mutate(svm = min_max_normalize(svm)), by = 'Variable')
-        
-        permut.import_from.models <- left_join(permut.import_from.models, 
-            dplyr::rename(permutation.score_svm.model,'svm'='permutation_score') |>
-                mutate(svm = min_max_normalize(svm)), by = 'Variable')
-    }
-    if('RF' %in% trainModel){
-        shap.values_from.models <- left_join(shap.values_from.models, 
-            dplyr::rename(shap.score_rf.model,'rf'='shap_score') |>
-                mutate(rf = min_max_normalize(rf)), by = 'Variable')
-        
-        permut.import_from.models <- left_join(permut.import_from.models, 
-            dplyr::rename(permutation.score_rf.model,'rf'='permutation_score') |>
-                mutate(rf = min_max_normalize(rf)), by = 'Variable')
-    }
-    if('XGBoost' %in% trainModel){
-        shap.values_from.models <- left_join(shap.values_from.models, 
-            dplyr::rename(shap.score_xgboost.model,'xgboost'='shap_score') |>
-                mutate(xgboost = min_max_normalize(xgboost)), 
-            by = 'Variable')
-        
-        permut.import_from.models <- left_join(permut.import_from.models, 
-            dplyr::rename(permutation.score_xgboost.model,'xgboost'='permutation_score') |>
-                mutate(xgboost = min_max_normalize(xgboost)), 
-            by = 'Variable')
-    }
-    if('KNN' %in% trainModel){
-        shap.values_from.models <- left_join(shap.values_from.models, 
-            dplyr::rename(shap.score_knn.model,'knn'='shap_score') |>
-                mutate(knn = min_max_normalize(knn)), 
-            by = 'Variable')
-        
-        permut.import_from.models <- left_join(permut.import_from.models, 
-            dplyr::rename(permutation.score_knn.model,'knn'='permutation_score') |>
-                mutate(knn = min_max_normalize(knn)), 
-            by = 'Variable')
-    }
-
-    # -----------
-    # Combining Shapley Values & Permutation Importance
-    # to obtain a robust score for variable rankings.
-    # -----------
-    cat("Sumarizing variable importance ...\n")
-    Disease.score <- data.frame()
-    for (gene_i in shap.values_from.models$Variable){
-        df.shap <- shap.values_from.models |> column_to_rownames('Variable')
-        df.permut <- permut.import_from.models |> column_to_rownames('Variable')#|> as.matrix()
-        
-        if(length(trainModel) > 1){
-            gene.score.models <- shapley.ratio*df.shap[gene_i, ] + permut.import.ratio*df.permut[gene_i, ]
-            gene.score <- rowMeans(gene.score.models) # mean of scores from different models.
-        }else{
-            gene.score.models <- as.vector(shapley.ratio*df.shap[gene_i, ]) + as.vector(permut.import.ratio*df.permut[gene_i, ])
-            gene.score <- gene.score.models
+    if (!is.null(trainModel)){
+        shap.values_from.models <- data.frame(Variable = top.genes.cv)
+        permut.import_from.models <- data.frame(Variable = top.genes.cv)
+        if('SVM' %in% trainModel){
+            shap.values_from.models <- left_join(shap.values_from.models, 
+                dplyr::rename(shap.score_svm.model,'svm'='shap_score') |>
+                    mutate(svm = min_max_normalize(svm)), by = 'Variable')
+            
+            permut.import_from.models <- left_join(permut.import_from.models, 
+                dplyr::rename(permutation.score_svm.model,'svm'='permutation_score') |>
+                    mutate(svm = min_max_normalize(svm)), by = 'Variable')
         }
+        if('RF' %in% trainModel){
+            shap.values_from.models <- left_join(shap.values_from.models, 
+                dplyr::rename(shap.score_rf.model,'rf'='shap_score') |>
+                    mutate(rf = min_max_normalize(rf)), by = 'Variable')
+            
+            permut.import_from.models <- left_join(permut.import_from.models, 
+                dplyr::rename(permutation.score_rf.model,'rf'='permutation_score') |>
+                    mutate(rf = min_max_normalize(rf)), by = 'Variable')
+        }
+        if('XGBoost' %in% trainModel){
+            shap.values_from.models <- left_join(shap.values_from.models, 
+                dplyr::rename(shap.score_xgboost.model,'xgboost'='shap_score') |>
+                    mutate(xgboost = min_max_normalize(xgboost)), 
+                by = 'Variable')
+            
+            permut.import_from.models <- left_join(permut.import_from.models, 
+                dplyr::rename(permutation.score_xgboost.model,'xgboost'='permutation_score') |>
+                    mutate(xgboost = min_max_normalize(xgboost)), 
+                by = 'Variable')
+        }
+        if('KNN' %in% trainModel){
+            shap.values_from.models <- left_join(shap.values_from.models, 
+                dplyr::rename(shap.score_knn.model,'knn'='shap_score') |>
+                    mutate(knn = min_max_normalize(knn)), 
+                by = 'Variable')
+            
+            permut.import_from.models <- left_join(permut.import_from.models, 
+                dplyr::rename(permutation.score_knn.model,'knn'='permutation_score') |>
+                    mutate(knn = min_max_normalize(knn)), 
+                by = 'Variable')
+        }
+
+        # -----------
+        # Combining Shapley Values & Permutation Importance
+        # to obtain a robust score for variable rankings.
+        # -----------
+        cat("Sumarizing variable importance ...\n")
+        Disease.score <- data.frame()
+        for (gene_i in shap.values_from.models$Variable){
+            df.shap <- shap.values_from.models |> column_to_rownames('Variable')
+            df.permut <- permut.import_from.models |> column_to_rownames('Variable')#|> as.matrix()
+            
+            if(length(trainModel) > 1){
+                gene.score.models <- shapley.ratio*df.shap[gene_i, ] + permut.import.ratio*df.permut[gene_i, ]
+                gene.score <- rowMeans(gene.score.models) # mean of scores from different models.
+            }else{
+                gene.score.models <- as.vector(shapley.ratio*df.shap[gene_i, ]) + as.vector(permut.import.ratio*df.permut[gene_i, ])
+                gene.score <- gene.score.models
+            }
+            
+            Disease.score <- rbind(Disease.score, 
+                data.frame(Variable = gene_i, Score = gene.score))
+        }
+
+        topCommonSign <- Disease.score |> arrange(desc(Score)) |>
+            head(maxSignSize) |> 
+            pull(Variable)
+
         
-        Disease.score <- rbind(Disease.score, 
-            data.frame(Variable = gene_i, Score = gene.score))
-    }
+        if(length(topCommonSign)==0){stop("\n\nThere's no gene common to all chosen ML methods.\n 
+            Try adjusting the thresholds for gene filtering or selection of top genes.\n")}
 
+        cat("Refined gene for signature discovery: n=",length(topCommonSign)," [",topCommonSign,"]")
 
-
-    ######################################
-    #              TASK 11
-    # SIGNATURE DISCOVERY STEP:
-    # EXTRACTING REPLICATED FEATURES
-    ######################################
-    # Here, we'll extract features that have been identified by all models.
-    # Create a set of all possible signatures from the list of resulting features. Then, for each set:
-    # (1) Train the various models using the list of replicated features, 
-    # (2) evaluate performance on the test data, 
-    # (3) average prediction probabilities across all models and use the
-    #  resulting probability to calculate predictive performance of that signature.
-    # models.list <- list(SVM = `if`('SVM' %in% trainModel, svm_geneSignature, NA),
-    #     RF = `if`('RF' %in% trainModel, rf_geneSignature, NA),
-    #     XGBoost = `if`('XGBoost' %in% trainModel, xgboost_geneSignature, NA),
-    #     KNN = `if`('KNN' %in% trainModel, knn_geneSignature, NA))
-    
-    topCommonSign <- Disease.score |> arrange(desc(Score)) |>
-        head(maxSignSize) |> pull(Variable)
-
-    # if(length(topCommonSign)==0){stop("\n\nThere's no gene common to all signatures.\n 
-    #     Try adjusting the thresholds for gene filtering or selection of top genes.\n
-    #     Alternatively, if more than one training method has been used, you can use ")}
-
-    # cat("\n............................\n")
-    cat("Searching optimal signature from the concensus list of ",length(topCommonSign)," genes: {",topCommonSign,"}\n")
-    cat("\n> > > >")
-    cat("\n> > > > > > > ")
-    cat("\n> > > > > > > > > > > > ")
-
-
-    # Create combination of all possible signatures.
-    # --------------------------------
-    if (length(topCommonSign)>1){
-        top_cv_geneList <- topCommonSign
-        all.sign.comb <- unlist(lapply(1:length(top_cv_geneList), combn, x=top_cv_geneList, simplify=FALSE), recursive=FALSE)
-        sign.comb <- all.sign.comb[lapply(all.sign.comb, length)>1] # excluding signaturs with only 1 element.
-
-        sign.comb_df <- plyr::ldply(sign.comb, rbind) |> t() |> as.data.frame() 
-        names(sign.comb_df) <- paste0('Sign',1:ncol(sign.comb_df))
     }else{
-        sign.comb_df <- data.frame(Sign1 = topCommonSign)
-    }
-
-    # Run Soft Voting Classifier for all possible signatures
-    # --------------------------------
-    PERFORMANCE_ALL_SIGNATURES <- data.frame()
-    rowGeoMean <- function(mat) {exp(rowMeans(mat))}
-    for (i in names(sign.comb_df)){
-        sign_i <- sign.comb_df[,i]; sign_i <- sign_i[!is.na(sign_i)]
-
-        if(length(intersect(sign_i, down.regulated.genes)) != 0 &
-            length(intersect(sign_i, up.regulated.genes)) != 0){
-            sign_i.up <- sign_i[sign_i %in% up.regulated.genes]
-            sign_i.down <- sign_i[sign_i %in% down.regulated.genes]
-            Scores.up <- dplyr::select(test_data, all_of(sign_i.up)) |> rowMeans()
-            Scores.down <- dplyr::select(test_data, all_of(sign_i.down)) |> rowMeans()
-            Scores <- Scores.up - Scores.down
-        }else {
-           Scores <- dplyr::select(test_data, any_of(sign_i)) |> rowMeans()
-        }
+        cat("Additional gene selection ML model not provided, ")
+        cat("signature wil be discovered from outcome-associated list of genes retained from pre-filtering.\n\n")
         
-        Outcomes <- test_data[,'Response']
-        auc.sign_i <- pROC::roc(Outcomes, Scores, quiet=TRUE, ci=TRUE)
-        best_thresh <- pROC::coords(auc.sign_i, "best", ret = "threshold")
-        Predicted_Classes <- factor(ifelse(Scores >=best_thresh$threshold, pheno2, pheno1), levels = c(pheno1, pheno2))
-        confMat <- caret::confusionMatrix(Predicted_Classes, test_data[,1]) 
+        topCommonSign <- top.genes.cv
+    }
+    
+   
+
+
+
+
+
+    ######################################
+    #  THE FINAL PARSIMONIOUS SIGNATURE
+    ######################################
+    # We've performed variable selection to obtain top outcome-associated variables (genes). 
+    # We now want to use this refined list of genes to derive the best predictive parsimonious biomarker.
+    # The methods to apply to obtain the parsimonious signature include greedy forward, greedy backward, and
+    # combinatorial search search. 
+    
+   
+    # ----------------------------
+    # Function for forward search
+    # ----------------------------
+    greedy_forward_search <- function(train_expr, train_labels, 
+            test_expr, test_labels,
+            sig_gene_list, up_genes_list, down_genes_list, 
+            auc_threshold, ...) {
+        selected_up <- c()
+        selected_down <- c()
+        selected_genes <- c()
+        current_weighted_auc <- 0
+        
+        remaining_genes <- sig_gene_list
+  
+        while (length(remaining_genes) > 0) {
+            auc_increase <- numeric(length(remaining_genes))
+            for (i in seq_along(remaining_genes)) {
+                gene <- remaining_genes[i]
+                
+                # Determine if gene is up- or down-regulated
+                if (gene %in% up_genes_list) {
+                    candidate_up <- c(selected_up, gene)
+                    candidate_down <- selected_down
+                } else if (gene %in% down_genes_list) {
+                    candidate_up <- selected_up
+                    candidate_down <- c(selected_down, gene)
+                } else {
+                    next  # Skip if not in lists
+                }
+      
+            # --- Compute signature scores ---
+            compute_signature <- function(expr_data, up_genes, down_genes) {
+                up_mean <- if (length(up_genes) > 0) {
+                colMeans(expr_data[up_genes, , drop = FALSE])
+                } else {
+                rep(0, ncol(expr_data))
+                }
+                down_mean <- if (length(down_genes) > 0) {
+                colMeans(expr_data[down_genes, , drop = FALSE])
+                } else {
+                rep(0, ncol(expr_data))
+                }
+                up_mean - down_mean
+            }
+      
+            train_score <- compute_signature(train_expr, candidate_up, candidate_down)
+            test_score  <- compute_signature(test_expr, candidate_up, candidate_down)
+            
+            # --- Compute AUCs ---
+            train_auc <- pROC::auc(pROC::roc(train_labels, train_score, quiet = TRUE)) * 100
+            test_auc  <- pROC::auc(pROC::roc(test_labels, test_score, quiet = TRUE)) * 100
+            
+            # Weighted AUC (can be adjusted; here equal weights)
+            # weighted_auc <- (train_auc + test_auc) / 2
+            weighted_auc <- signRefinement.trainData.ratio*train_auc + signRefinement.testData.ratio*test_auc
+            auc_increase[i] <- weighted_auc
+            }
+            
+            # Select gene with max weighted AUC
+            best_idx <- which.max(auc_increase)
+            best_gene <- remaining_genes[best_idx]
+            best_weighted_auc <- auc_increase[best_idx]
+
+            if ((best_weighted_auc - current_weighted_auc) >= auc_threshold) {
+                selected_genes <- c(selected_genes, best_gene)
+                if (best_gene %in% up_genes_list) {
+                    selected_up <- c(selected_up, best_gene)
+                } else {
+                    selected_down <- c(selected_down, best_gene)
+                }
+                current_weighted_auc <- best_weighted_auc
+                remaining_genes <- setdiff(remaining_genes, best_gene)
+                cat("Added gene:", best_gene, " | Weighted AUC:", round(current_weighted_auc, 2), "\n")
+            } else {
+                break  # Stop if no gene improves enough
+            }
+        }
+
+    
+        # generate AUC plot
+        df_scores <- data.frame(Score = `if`(length(selected_up)>0, as.data.frame(t(test_data)) |>
+                dplyr::select(all_of(selected_up)) |> rowMeans(), 0) - 
+            `if`(length(selected_down)>0, as.data.frame(t(test_data)) |>
+                dplyr::select(all_of(selected_down)) |> rowMeans(), 0),
+            Outcome = labels_test.data)
+        
+        rocObj <- pROC::roc(df_scores$Outcome, df_scores$Score, ci=TRUE, quiet=TRUE)
+        auc_values <- list(RES = paste0(format(round(rocObj$ci[2]*100,1),1), "% (",
+            format(round(rocObj$ci[1]*100,1),1),"-", format(round(rocObj$ci[3]*100,1),1), "%)"))
+
+        labels <- list(RES = paste0("AUC ", auc_values$RES))
+        rocList <- list()
+        rocList[[labels$RES]] <- rocObj
+
+        AUC_plot <- pROC::ggroc(rocList, legacy.axes=TRUE, size=1.5) + 
+            geom_abline(slope=1, intercept = 0, linetype = "dashed", alpha=0.7, color = "grey") + 
+            coord_equal() +
+            geom_segment(aes(x = 0, xend = 1, y = 0, yend = 1), color="darkgrey", linetype="dashed") +
+            labs(y='Sensitivity', x = '1 - Specificty') + labs_pubr() + theme_pubr() + 
+            scale_color_manual(values = `if`(is.null(AUC.plot.colour), 'red',AUC.plot.colour)) +
+            theme(legend.title=element_blank(),
+                legend.position = c(0.62, 0.20),
+                legend.text = element_text(size = 12, face='bold',angle = 0, vjust = 0.5),
+                axis.line =  element_line(linewidth=0),
+                axis.text.x =  element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.text.y =  element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.title.x = element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.title.y = element_text(size = 12, face='bold'),
+                panel.border = element_rect(color = "black", fill = NA, linewidth = 1)) 
+
+
+        # calculate other performance metrics (sensitivity, specificity, etc)
+        best_thresh <- pROC::coords(rocObj, "best", ret = "threshold")
+        Predicted_Classes <- as.factor(ifelse(df_scores$Score >=best_thresh$threshold, 1, 0))
+        confMat <- caret::confusionMatrix(Predicted_Classes, as.factor(df_scores$Outcome)) 
         perform_metrics <- confMat[[4]] |> as.data.frame() |>
             tibble::rownames_to_column("Metric") |>
             dplyr::rename('Value'='confMat[[4]]') |> 
             tibble::column_to_rownames('Metric')
 
-        tmp_df <- data.frame(Signature = i, Signature.genes = paste0(sign_i, collapse=", "),
-            AUC =  auc.sign_i$ci[2], AUC_95CI.low = auc.sign_i$ci[1], AUC_95CI.up = auc.sign_i$ci[3],
+        other_metrics <- data.frame(Signature.genes = paste0(selected_genes, collapse=", "),
+            AUC =  rocObj$ci[2], AUC_95CI.low = rocObj$ci[1], AUC_95CI.up = rocObj$ci[3],
             Sensitivity = perform_metrics['Sensitivity','Value'],
             Specificity = perform_metrics['Specificity','Value'],
             F1 = perform_metrics['F1','Value'],
             Pos.Pred.Value = perform_metrics['Pos Pred Value','Value'],
             Neg.Pred.Value = perform_metrics['Neg Pred Value','Value'])
 
-        PERFORMANCE_ALL_SIGNATURES <- rbind(PERFORMANCE_ALL_SIGNATURES, tmp_df)
+
+        cat('Final ',length(selected_genes),"gene signature: ",paste(shQuote(selected_genes), collapse = ","))
+
+        list(up_genes = selected_up,
+            down_genes = selected_down,
+            final_auc = current_weighted_auc,
+            signature_genes = selected_genes,
+            filtered_genes = top.genes.cv,
+            AUC_plot = AUC_plot,
+            performance.metric = other_metrics,
+            training_data = train_data,
+            testing_data = test_data,
+            call = main_func_call)
     }
 
-    PERFORMANCE_ALL_SIGNATURES <- PERFORMANCE_ALL_SIGNATURES |>
-        dplyr::arrange(desc(AUC))
-    
-    optimal_signature <- PERFORMANCE_ALL_SIGNATURES |> 
-        arrange(desc(AUC)) |> head(1)
-    
-    final.signature <- optimal_signature$Signature.genes
-    auc_final.sign <- optimal_signature$AUC
-    cat(paste0("\nBest signature found (by AUC) is ",length(unlist(str_split(final.signature,", "))),"-genes signature [",final.signature,"], with AUC of ",format(round(auc_final.sign,3),nsmall=3),"\n"))
-    cat("Look at other possible signatures in the output file.\n")
 
-    return(list(performance.metric = PERFORMANCE_ALL_SIGNATURES,
-        final.signature = final.signature, 
-        training_data = train_data,
-        testing_data = test_data,
-        genes.retained.after.filter = top.genes.cv))
+    # ----------------------------
+    # Function for backward search
+    # ----------------------------
+    greedy_backward_search <- function(train_expr, train_labels, 
+        test_expr, test_labels,
+        sig_gene_list, up_genes_list, down_genes_list, 
+        auc_threshold) {
+  
+        selected_up <- up_genes_list[up_genes_list %in% sig_gene_list]
+        selected_down <- down_genes_list[down_genes_list %in% sig_gene_list]
+        selected_genes <- sig_gene_list
+        
+        # --- Signature scoring function ---
+        compute_signature <- function(expr_data, up_genes, down_genes) {
+            up_mean <- if (length(up_genes) > 0) {
+            colMeans(expr_data[up_genes, , drop = FALSE])
+            } else {
+            rep(0, ncol(expr_data))
+            }
+            down_mean <- if (length(down_genes) > 0) {
+            colMeans(expr_data[down_genes, , drop = FALSE])
+            } else {
+            rep(0, ncol(expr_data))
+            }
+            up_mean - down_mean
+        }
+
+        # --- Initial AUC ---
+        train_score <- compute_signature(train_expr, selected_up, selected_down)
+        test_score <- compute_signature(test_expr, selected_up, selected_down)
+        current_auc <- pROC::auc(pROC::roc(test_labels, test_score, quiet = TRUE)) * 100
+
+        cat("Initial Weighted AUC:", round(current_auc, 2), "\n")
+
+        improved <- TRUE
+        while (improved && length(selected_genes) > 1) {
+            auc_values <- numeric(length(selected_genes))
+            
+            for (i in seq_along(selected_genes)) {
+            gene <- selected_genes[i]
+            candidate_up <- setdiff(selected_up, gene)
+            candidate_down <- setdiff(selected_down, gene)
+            
+            test_score <- compute_signature(test_expr, candidate_up, candidate_down)
+            auc_values[i] <- pROC::auc(pROC::roc(test_labels, test_score, quiet = TRUE)) * 100
+            }
+        
+            best_idx <- which.max(auc_values)
+            best_auc <- auc_values[best_idx]
+            gene_to_remove <- selected_genes[best_idx]
+            
+            if ((best_auc - current_auc) >= auc_threshold) {
+                current_auc <- best_auc
+                selected_genes <- setdiff(selected_genes, gene_to_remove)
+                selected_up <- setdiff(selected_up, gene_to_remove)
+                selected_down <- setdiff(selected_down, gene_to_remove)
+                cat("Removed gene:", gene_to_remove, "| New Weighted AUC:", round(current_auc, 2), "\n")
+            } else {
+                improved <- FALSE
+            }
+        }
+
+        # generate AUC plot
+        df_scores <- data.frame(Score = `if`(length(selected_up)>0, as.data.frame(t(test_data)) |>
+                dplyr::select(all_of(selected_up)) |> rowMeans(), 0) - 
+            `if`(length(selected_down)>0, as.data.frame(t(test_data)) |>
+                dplyr::select(all_of(selected_down)) |> rowMeans(), 0),
+            Outcome = labels_test.data)
+
+        rocObj <- pROC::roc(df_scores$Outcome, df_scores$Score, ci=TRUE, quiet=TRUE)
+        auc_values <- list(RES = paste0(format(round(rocObj$ci[2]*100,1),1), "% (",
+            format(round(rocObj$ci[1]*100,1),1),"-", format(round(rocObj$ci[3]*100,1),1), "%)"))
+
+        labels <- list(RES = paste0("AUC ", auc_values$RES))
+        rocList <- list()
+        rocList[[labels$RES]] <- rocObj
+
+        AUC_plot <- pROC::ggroc(rocList, legacy.axes=TRUE, size=1.5) + 
+            geom_abline(slope=1, intercept = 0, linetype = "dashed", alpha=0.7, color = "grey") + 
+            coord_equal() +
+            geom_segment(aes(x = 0, xend = 1, y = 0, yend = 1), color="darkgrey", linetype="dashed") +
+            labs(y='Sensitivity', x = '1 - Specificty') + labs_pubr() + theme_pubr() + 
+            scale_color_manual(values = `if`(is.null(AUC.plot.colour), '#E41A1C',AUC.plot.colour)) +
+            theme(legend.title=element_blank(),
+                legend.position = c(0.62, 0.20),
+                legend.text = element_text(size = 12, face='bold',angle = 0, vjust = 0.5),
+                axis.line =  element_line(linewidth=0),
+                axis.text.x =  element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.text.y =  element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.title.x = element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.title.y = element_text(size = 12, face='bold'),
+                panel.border = element_rect(color = "black", fill = NA, linewidth = 1)) 
+
+
+
+        # calculate other performance metrics (sensitivity, specificity, etc)
+        best_thresh <- pROC::coords(rocObj, "best", ret = "threshold")
+        Predicted_Classes <- as.factor(ifelse(df_scores$Score >=best_thresh$threshold, 1, 0))
+        confMat <- caret::confusionMatrix(Predicted_Classes, as.factor(df_scores$Outcome)) 
+        perform_metrics <- confMat[[4]] |> as.data.frame() |>
+            tibble::rownames_to_column("Metric") |>
+            dplyr::rename('Value'='confMat[[4]]') |> 
+            tibble::column_to_rownames('Metric')
+
+        other_metrics <- data.frame(Signature.genes = paste0(selected_genes, collapse=", "),
+            AUC =  rocObj$ci[2], AUC_95CI.low = rocObj$ci[1], AUC_95CI.up = rocObj$ci[3],
+            Sensitivity = perform_metrics['Sensitivity','Value'],
+            Specificity = perform_metrics['Specificity','Value'],
+            F1 = perform_metrics['F1','Value'],
+            Pos.Pred.Value = perform_metrics['Pos Pred Value','Value'],
+            Neg.Pred.Value = perform_metrics['Neg Pred Value','Value'])
+
+
+        cat("Final ", length(selected_genes),"gene signature:", paste(shQuote(selected_genes), collapse = ", "), "\n")
+
+        return(list(
+            up_genes = selected_up,
+            down_genes = selected_down,
+            final_auc = current_auc,
+            signature_genes = selected_genes,
+            filtered_genes = top.genes.cv,
+            AUC_plot = AUC_plot,
+            performance.metric = other_metrics,
+            training_data = train_data,
+            testing_data = test_data,
+            call = main_func_call)
+            )
+    }
+
+
+    # ----------------------------
+    # Function for combinatorial search
+    # ----------------------------
+    combinatorial_search <- function(...){
+        if (length(topCommonSign)>1){
+            top_cv_geneList <- topCommonSign
+            all.sign.comb <- unlist(lapply(1:length(top_cv_geneList), combn, x=top_cv_geneList, simplify=FALSE), recursive=FALSE)
+            sign.comb <- all.sign.comb[lapply(all.sign.comb, length)>1] # excluding signaturs with only 1 element.
+
+            sign.comb_df <- plyr::ldply(sign.comb, rbind) |> t() |> as.data.frame() 
+            names(sign.comb_df) <- paste0('Sign',1:ncol(sign.comb_df))
+        }else{
+            sign.comb_df <- data.frame(Sign1 = topCommonSign)
+        }
+
+        # # Run Soft Voting Classifier for all possible signatures
+        # # --------------------------------
+        PERFORMANCE_ALL_SIGNATURES <- data.frame()
+        # rowGeoMean <- function(mat) {exp(rowMeans(mat))}
+        for (i in names(sign.comb_df)){
+            sign_i <- sign.comb_df[,i]; sign_i <- sign_i[!is.na(sign_i)]
+
+            if(length(intersect(sign_i, down.regulated.genes)) != 0 &
+                length(intersect(sign_i, up.regulated.genes)) != 0){
+                sign_i.up <- sign_i[sign_i %in% up.regulated.genes]
+                sign_i.down <- sign_i[sign_i %in% down.regulated.genes]
+                Scores.up <- dplyr::select(as.data.frame(t(test_data)), all_of(sign_i.up)) |> rowMeans()
+                Scores.down <- dplyr::select(as.data.frame(t(test_data)), all_of(sign_i.down)) |> rowMeans()
+                Scores <- Scores.up - Scores.down
+            }else {
+            Scores <- dplyr::select(as.data.frame(t(test_data)), any_of(sign_i)) |> rowMeans()
+            }
+        
+            Outcomes <- final_norm.data_testing[[phenotype]]
+            auc.sign_i <- pROC::roc(Outcomes, Scores, quiet=TRUE, ci=TRUE)
+            best_thresh <- pROC::coords(auc.sign_i, "best", ret = "threshold")
+            Predicted_Classes <- factor(ifelse(Scores >=best_thresh$threshold, pheno2, pheno1), levels = c(pheno1, pheno2))
+            confMat <- caret::confusionMatrix(Predicted_Classes, Outcomes) 
+            perform_metrics <- confMat[[4]] |> as.data.frame() |>
+                tibble::rownames_to_column("Metric") |>
+                dplyr::rename('Value'='confMat[[4]]') |> 
+                tibble::column_to_rownames('Metric')
+
+            tmp_df <- data.frame(Signature = i, Signature.genes = paste0(sign_i, collapse=", "),
+                AUC =  auc.sign_i$ci[2], AUC_95CI.low = auc.sign_i$ci[1], AUC_95CI.up = auc.sign_i$ci[3],
+                Sensitivity = perform_metrics['Sensitivity','Value'],
+                Specificity = perform_metrics['Specificity','Value'],
+                F1 = perform_metrics['F1','Value'],
+                Pos.Pred.Value = perform_metrics['Pos Pred Value','Value'],
+                Neg.Pred.Value = perform_metrics['Neg Pred Value','Value'])
+
+            PERFORMANCE_ALL_SIGNATURES <- rbind(PERFORMANCE_ALL_SIGNATURES, tmp_df)
+        }
+
+        PERFORMANCE_ALL_SIGNATURES <- PERFORMANCE_ALL_SIGNATURES |>
+            dplyr::arrange(desc(AUC))
+        
+        optimal_signature <- PERFORMANCE_ALL_SIGNATURES |> 
+            arrange(desc(AUC)) |> head(1)
+        
+        final.signature <- optimal_signature$Signature.genes
+        auc_final.sign <- optimal_signature$AUC
+       
+        # generate AUC plot
+        final.signature_vec <- unlist(str_split(final.signature,", "))
+        selected_up <- final.signature_vec[final.signature_vec %in% up.regulated.genes]
+        selected_down <- final.signature_vec[final.signature_vec %in% down.regulated.genes]
+
+        df_scores <- data.frame(Score = `if`(length(selected_up)>0, as.data.frame(t(test_data)) |>
+                dplyr::select(all_of(selected_up)) |> rowMeans(), 0) - 
+            `if`(length(selected_down)>0, as.data.frame(t(test_data)) |>
+                dplyr::select(all_of(selected_down)) |> rowMeans(), 0),
+            Outcome = labels_test.data)
+        rocObj <- pROC::roc(df_scores$Outcome, df_scores$Score, ci=TRUE, quiet=TRUE)
+        
+        auc_values <- list(RES = paste0(format(round(rocObj$ci[2]*100,1),1), "% (",
+            format(round(rocObj$ci[1]*100,1),1),"-", format(round(rocObj$ci[3]*100,1),1), "%)"))
+
+        labels <- list(RES = paste0("AUC ", auc_values$RES))
+        rocList <- list()
+        rocList[[labels$RES]] <- rocObj
+
+        AUC_plot <- pROC::ggroc(rocList, legacy.axes=TRUE, size=1.5) + 
+            geom_abline(slope=1, intercept = 0, linetype = "dashed", alpha=0.7, color = "grey") + 
+            coord_equal() +
+            geom_segment(aes(x = 0, xend = 1, y = 0, yend = 1), color="darkgrey", linetype="dashed") +
+            labs(y='Sensitivity', x = '1 - Specificty') + labs_pubr() + theme_pubr() + 
+            scale_color_manual(values = `if`(is.null(AUC.plot.colour), '#E41A1C',AUC.plot.colour)) +
+            theme(legend.title=element_blank(),
+                legend.position = c(0.62, 0.20),
+                legend.text = element_text(size = 12, face='bold',angle = 0, vjust = 0.5),
+                axis.line =  element_line(linewidth=0),
+                axis.text.x =  element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.text.y =  element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.title.x = element_text(size = 12, face='bold',angle = 0, vjust = 1),
+                axis.title.y = element_text(size = 12, face='bold'),
+                panel.border = element_rect(color = "black", fill = NA, linewidth = 1)) 
+
+
+        cat(paste0("\nBest ",length(unlist(str_split(final.signature,", ")))," gene signature: [",final.signature,"], with AUC of ",format(round(auc_final.sign,3),nsmall=3),"\n"))
+        cat("Look at other possible signatures in the 'performance.metric' output file.\n")
+        
+        selected_up <- final.signature_vec[final.signature_vec %in% up.regulated.genes]
+        selected_down <- final.signature_vec[final.signature_vec %in% down.regulated.genes]
+
+        return(list(
+            up_genes = selected_up,
+            down_genes = selected_down,
+            final_auc = auc_final.sign,
+            signature_genes = final.signature_vec,
+            filtered_genes = top.genes.cv,
+            AUC_plot = AUC_plot,
+            performance.metric = PERFORMANCE_ALL_SIGNATURES,
+            training_data = train_data,
+            testing_data = test_data,
+            call = main_func_call))
+    }
+
+
+    # ==== prepare the available train + test datasets ===== 
+    train_data <- train_data <- dplyr::select(final_norm.data_training, 
+            -c(all_of(c(batchVariable,covariate,phenotype)))) |>
+        as_tibble() |> tibble::column_to_rownames(sampleID) |> t()
+    labels_train.data <- ifelse(final_norm.data_training[[phenotype]] == pheno1, 0, 1)
+
+    test_data <- dplyr::select(final_norm.data_testing, 
+            -c(all_of(c(batchVariable,covariate,phenotype)))) |>
+        as_tibble() |> tibble::column_to_rownames(sampleID) |> t()
+    labels_test.data <- ifelse(final_norm.data_testing[[phenotype]] == pheno1, 0, 1)
+    # ========================================================
+    
+    display_time_taken <- function(T1, T2){
+        time.taken <- T2 - T1 # calculate difference
+        if(time.taken < 60){
+            cat("\n\nTotal time elaspsed:", round(time.taken,digits=0), "seconds.\n")
+        }else if(time.taken >=60 & time.taken < 3600){
+            cat("\n\nTotal time elaspsed:", round(time.taken/60, digits=0), 
+            ifelse(round(time.taken/60, digits=0)==1,"minute\n", "minutes.\n"))
+        }else{ # for time in hours (>3600 seconds)
+            cat("\n\nTotal time elaspsed:", (time.taken %/%3600), 
+            ifelse((time.taken %/%3600) < 2,"hour","hours"), 
+            round((time.taken %% 3600)/60,digits=0),
+            ifelse(round((time.taken %% 3600)/60,digits=0) < 2,"minute.\n","minutes.\n"))
+        }
+
+        cat("\nDone! Thank you.\n")
+        cat("----------------\n")
+    }
+
+    if(signRefinementModel == 'greedy.forward'){
+        finalRes <- greedy_forward_search(train_expr = train_data, test_expr = test_data,
+            sig_gene_list = topCommonSign,
+            up_genes_list = up.regulated.genes, down_genes_list = down.regulated.genes,
+            train_labels = labels_train.data, test_labels = labels_test.data,
+            auc_threshold = min.auc.threshold)
+
+        end.time <- proc.time()[3] # # Stop the clock; # '3' in seconds.
+        display_time_taken(start.time, end.time)
+
+        return(finalRes)
+    }else if (signRefinementModel == 'greedy.backward') {
+       finalRes <- greedy_backward_search(train_expr = train_data, 
+            test_expr = test_data,
+            sig_gene_list = topCommonSign,
+            up_genes_list = up.regulated.genes, down_genes_list = down.regulated.genes,
+            train_labels = labels_train.data, test_labels = labels_test.data,
+            auc_threshold = min.auc.threshold)
+        
+        end.time <- proc.time()[3] # # Stop the clock; # '3' in seconds.
+        display_time_taken(start.time, end.time)
+
+        return(finalRes)
+
+    }else if(signRefinementModel == 'combinatorial'){
+        finalRes <- combinatorial_search()
+        
+        end.time <- proc.time()[3] # # Stop the clock; # '3' in seconds.
+        display_time_taken(start.time, end.time)
+
+        return(finalRes)
+    }
+     
 }

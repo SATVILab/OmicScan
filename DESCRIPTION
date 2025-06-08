@@ -1,6 +1,6 @@
 Package: OmicScan
 Title: Biomarker Identification from RNA-seq Data.
-Version: 1.0.0
+Version: 1.1.0
 Authors@R: 
     person("Denis", "Awany", , "denis.awany@uct.ac.za", role = c("aut", "cre"))
 Description: This function processes RNA-seq data to identify potential biomarkers based on a multi-step process involving several statistical and machine learning algorithms.

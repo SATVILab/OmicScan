@@ -7,38 +7,45 @@
 OmicScan(
   expMat,
   metaData,
-  sampleID = "PID",
-  phenotype = "Phenotype",
+  sampleID,
+  phenotype,
   cohort = NULL,
-  contr = "Control",
-  trainingSize = 0.7,
+  contr,
+  trainingSize = 0.8,
   batchCorrect = FALSE,
   batchVariable = NA,
   covariate = NULL,
   normalizeData = TRUE,
-  normalizeMethod = "vom",
+  normalizeMethod = "log2-cpm",
   filterExprMat = FALSE,
   cpmThresFilterExprMat = 0.2,
-  HedgesEffSizeThres = 0.5,
-  Pearson.r.thres = 0.5,
+  HedgesEffSizeThres = 0.6,
   rfeMethod = "svmLinear",
   prop.topGenes.RFE = 0.1,
-  wilcox.p.value = 0.001,
-  geneFilterMethod = c("pearson.r", "hedges.g", "deg"),
-  maxSignSize = 10,
-  variable = "Gene",
-  trainModel = c("SVM", "RF", "XGBoost", "KNN"),
-  geneFoldChange = 0.2,
+  crossValidateGeneFiltering = TRUE,
+  nCV = 10,
+  proportion.top.CV.genes = 0.8,
+  Wilcox.p.value = 0.01,
+  tTest.p.value = 0.01,
+  Pearson.r.thres = 0.6,
+  Pearson.p.value = 0.01,
+  geneFoldChange = 1,
   genePvalue = 0.05,
+  geneFilterMethod = c("hedges.g", "t.test", "boruta"),
+  maxSignSize = 10,
+  trainModel = "SVM",
+  signRefinementModel = "greedy.forward",
   shapley.ratio = 0.5,
   permut.import.ratio = 0.5,
-  resampleSize.geneFilter = 10,
-  proportion.top.CV.genes = 0.8,
+  signRefinement.testData.ratio = 1,
+  signRefinement.trainData.ratio = 0,
+  AUC.plot.colour = NULL,
+  min.auc.threshold = 0.1,
   ...
 )
 }
 \arguments{
-\item{expMat}{Gene expression data with genes in rows and samples in columns.}
+\item{expMat}{Gene expression data with genes in rows and samples in columns. It is expected to be raw count data (not normalized).}
 
 \item{metaData}{A dataframe or matrix of metadata with columns containing variables.}
 
@@ -46,11 +53,11 @@ OmicScan(
 
 \item{phenotype}{A string for the name of variable in outcome that contains case/control outcome.}
 
-\item{cohort}{A string for the name of variable that contains study cohorts to be used for signature discovery. Only used when several cohorts are being analyzed and bach-adjustment for cohort is to be performed.}
+\item{cohort}{A string for the name of variable that contains study cohorts to be used for signature discovery. When provided, it is used to (1) perform stratified sampling ensuring samples from different sources/batches are included in the training & testing sets, and for (2) batch correction (when batchCorrect=TRUE).}
 
 \item{contr}{A string for reference/baseline valuefor the outcome variable in phenotype.}
 
-\item{trainingSize}{A numeric value (0-1) for the proportion of discovery data to be used for signature discovery. Default is 0.70.}
+\item{trainingSize}{A numeric value (0-1) for the proportion of discovery data to be used for training. Default is 0.80 (meaning 80\% for training, 20\% for testing).}
 
 \item{batchCorrect}{Logical, whether or not to perform batch-correction.}
 
@@ -60,47 +67,59 @@ OmicScan(
 
 \item{normalizeData}{Logical, whether or not to normalize the expression data. Default is TRUE.}
 
-\item{normalizeMethod}{A string for the methd to use for normalizing the expression data. Required if normalizeData is TRUE. either 'voom', 'cpm', 'log2-cpm', or 'vst'.}
+\item{normalizeMethod}{A string for the methd to use for normalizing the expression data. Required if normalizeData is TRUE. either 'log2-cpm', 'voom', 'vst', or 'cpm'. Default is 'log2-cpm'.}
 
 \item{filterExprMat}{Logical, whether or not to for filter out lowly-expressed genes. Default to FALSE. Genes with zero expression across all samples are filtered out regardless of this setting.}
 
 \item{cpmThresFilterExprMat}{A numeric value for the CPM threshold to to use when filtering the expression data. Defaults to 0.2. Only used when filterExprMat is TRUE.}
 
-\item{HedgesEffSizeThres}{A numeric value for absolute value of Hedges'g effect size to use for gene pre-filtering.}
-
-\item{Pearson.r.thres}{A numeric value for the value of the Pearson coefficient to use for gene pre-filtering.}
+\item{HedgesEffSizeThres}{A numeric value for absolute value of Hedges'g effect size to use for gene pre-filtering. Defaults to 0.6.}
 
 \item{rfeMethod}{A string for recursive feature elimination (RFE) method to use for gene pre-filtering. Defaults to 'svmLinear'. Compatible with inputs from the 'caret' package.}
 
 \item{prop.topGenes.RFE}{A numeric value for the proportion of top genes to retain when gene pre-filtering by RFE. Defaults to 0.10.}
 
-\item{wilcox.p.value}{A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.001.}
+\item{crossValidateGeneFiltering}{Logical, whether or not to perform cross validation when prefiltering to retain top relavant variables. Defaults to FALSE.}
 
-\item{geneFilterMethod}{A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r', 'hedges.g', 'deg', 'rfe' or 'wilcox.test'. Defaults to c('pearson.r', 'hedges.g', 'deg').}
+\item{nCV}{A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'nCV' times. Dafaults to 10. Only used when crossValidateGeneFiltering=TRUE.}
 
-\item{maxSignSize}{A numeric value for the desired maximum number of elements in the final signature. Final signature may have less number of genes. Defaults to 10 for parsimony. Note that larger number would require substantial time to to search optimal combination set.}
+\item{proportion.top.CV.genes}{A numeric value for the proportion of CV folds ('nCV') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1. Dafaults to 0.8 to retain variables observed in 80\% of all CV folds. Only used when crossValidateGeneFiltering=TRUE.}
 
-\item{variable}{A string for name of variable being analyzed (now names in expMat). Default is 'Gene'}
+\item{Wilcox.p.value}{A numeric value for p.value threshold when pre-filtering genes by Wilcoxon rank sum test. Defaults to 0.01.}
 
-\item{trainModel}{A vector for suite of machine learning models to use for model fitting and signature discovery. A vector of one or more of either 'SVM', 'RF', 'XGBoost' or 'KNN'.}
+\item{tTest.p.value}{A numeric value for p.value threshold when pre-filtering genes by parametric t-test. Defaults to 0.01.}
 
-\item{geneFoldChange}{A numeric value for the fold change for differential expression analysis.}
+\item{Pearson.r.thres}{A numeric value for the value of the Pearson coefficient to use for gene pre-filtering. Defaults to 0.6.}
+
+\item{geneFoldChange}{A numeric value for the fold change for differential expression analysis. Defaults to 1.}
 
 \item{genePvalue}{A numeric value for p.value threshold when pre-filtering genes by differential expression analysis. Defaults to 0.05.}
 
-\item{shapley.ratio}{A numeric value for weight (ratio) of Shapley value to use for ranking signatures.  Ranges 0-1. Note  shapley.ratio + permut.import.ratio must equal 1.}
+\item{geneFilterMethod}{A vector for method(s) to use for pre-filtering genes. A vector of one or more of either 'pearson.r' for magnitude of Pearson correlation coefficient, 'hedges.g' for Hedge's g effect size, 'deg' for classical diffferential expression of genes, 'rfe' for recursive feature elimination, 't.test' for parametric t-test, 'boruta' for Boruta algorithm (based on Random Forest), 'wilcox.test' for Wilcoxon rank-sum test. Defaults to c('hedges.g', 't.test','boruta').}
 
-\item{permut.import.ratio}{A numeric value for weight (ratio) of Permutation importance score to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.}
+\item{maxSignSize}{A numeric value for the desired maximum number of elements in the final signature. Final signature may have less number of genes. Defaults to 10 for parsimony. Note that larger number would require substantial time to to search optimal combination set.}
 
-\item{resampleSize.geneFilter}{A numeric value for the number of cross-validation folds to use during gene pre-filtering. Pre-filtering is repeated 'resampleSize.geneFilter' times.}
+\item{trainModel}{A vector for suite of machine learning models to use for model fitting and signature discovery. A vector of one or more of either 'SVM', 'RF', 'XGBoost' or 'KNN'.}
 
-\item{proportion.top.CV.genes}{A numeric value for the proportion of CV folds ('resampleSize.geneFilter') a gene must be replicated in order to be retained. Ranges Greater than 0, with a maximum of 1.}
+\item{signRefinementModel}{A string for the method to be used to obtain the most parsimonious signature. Possible values are 'greedy.forward' for greedy forward search, 'greedy.backward' for greedy backward search, or 'combinatorial' for any and all random possible combinations of variables. Default is 'greedy.forward'}
+
+\item{shapley.ratio}{A numeric value for weight (ratio) of \href{https://doi.org/10.1038/s42256-019-0138-9}{Shapley value} to use for ranking signatures.  Ranges 0-1. Note  shapley.ratio + permut.import.ratio must equal 1.}
+
+\item{permut.import.ratio}{A numeric value for weight (ratio) of \href{https://doi.org/10.1109/ACCESS.2025.3544625}{Permutation importance score}  to use for ranking signatures.  Ranges 0-1.Note  shapley.ratio + permut.import.ratio must equal 1.}
+
+\item{signRefinement.testData.ratio}{A numeric value \link{0-1}. The relative proportion of discovery test, in relation to discovery training, datasets used for refining the final variable set to obtain the most parsimonious biomarker. Sum of signRefinement.testData.ratio and signRefinement.trainData.ratio must be 1. Default=1 to use only performance in test set for biomarker refinement.}
+
+\item{signRefinement.trainData.ratio}{A numeric value \link{0-1}. The relative proportion of discovery training, in relation to discovery test, datasets used for refining the final variable set to obtain the most parsimonious biomarker. Sum of signRefinement.testData.ratio and signRefinement.trainData.ratio must be 1. Default=0 to use only performance in test set for biomarker refinement.}
+
+\item{AUC.plot.colour}{A string for the the colour to use for the AUC plot for predictive performance on discovery test data. If NULL (default), it is set to 'red'.}
+
+\item{min.auc.threshold}{A numeric value for the minimum threshold for AUC improvement when performing greedy forward or backward search for the most parsimonious biomarker. Defaults to 0.10. Recommended to be <= 0.3; larger values would result in very parsimonious but most likely poor performing biomarkers, whereas very small values would result in very large biomarkers.}
 }
 \value{
 A list of analysis results, including the best fignature, performance metric for all possible signatures, and the training and testing data used for model fitting.
 }
 \description{
-This function processes RNA-seq data to identify potential biomarkers
+This function processes RNA-seq expression data to identify potential biomarkers
 based on a multi-step process involving several statistical and
 machine learning algorithms.
 }
@@ -108,15 +127,10 @@ machine learning algorithms.
 data(gene_counts)
 
 res <- OmicScan(gene_counts,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
-     contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
-     batchVariable = NA, covariate = NULL, normalizeData  = TRUE, 
-     normalizeMethod = 'vom', filterExprMat = FALSE, 
-     cpmThresFilterExprMat = 0.2, HedgesEffSizeThres = 0.5, Pearson.r.thres = 0.5,
-     rfeMethod = 'svmLinear',prop.topGenes.RFE = 0.10,wilcox.p.value = 1e-3, 
-     geneFilterMethod = c('pearson.r','hedges.g','deg'),
-     maxSignSize = 10, variable = "Gene",trainModel = 'SVM',
-     geneFoldChange = 0.2,genePvalue = 0.05, shapley.ratio = 0.5, 
-     permut.import.ratio = 0.5, resampleSize.geneFilter = 10, proportion.top.CV.genes = 0.8)
+     contr = 'Control', trainingSize=0.8, batchCorrect = FALSE,
+  batchVariable = NULL, covariate = NULL,
+  trainModel = c('SVM'),
+  signRefinementModel = 'greedy.forward')
 
 print(res$final.signature)
 print(res$performance.metric)
