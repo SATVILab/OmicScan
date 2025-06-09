@@ -24,7 +24,7 @@ help(OmicScan)
 ```
 
 ```r
-res <- OmicScan(gene_counts,sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
+res <- OmicScan(expMat = gene_counts, metaData = metaData, sampleID = 'PID',phenotype = 'Phenotype',cohort = NULL, 
      contr = 'Control', trainingSize=0.7, batchCorrect = FALSE,
      covariate = NULL, normalizeData  = TRUE, 
      normalizeMethod = 'log2-cpm', filterExprMat = FALSE, 
