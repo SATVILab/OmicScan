@@ -891,8 +891,8 @@ OmicScan <- function(expMat,
         svm_preds <- predict(svmModel, test_data[,-1], probability=TRUE) # Make predictions on the test set
         svm_predictions <- attr(svm_preds, "probabilities")[,pheno2]
         
-        pfun_svm <- function(model, newdata) {
-            attr(predict(model, newdata, probability = TRUE), "probabilities")[,2]  # Extract probabilities for class 1
+        pfun_svm <- function(object, newdata) {
+            .svm_case(object, newdata, pheno2)
         }
         
         # -- Calculate shap values for variable importance 
@@ -911,8 +911,7 @@ OmicScan <- function(expMat,
         # hhi_index_svm <- sum(hhi.normalized.weights_svm^2)
 
         # -- Calculate permutation-based feature importance
-        permutation.feature_svm <- vip::vi(svmModel, method = "permute", train = test_data, target = "Response",
-            metric = "logloss", pred_wrapper = pfun_svm, nsim = 100, reference_class = pheno2)
+        permutation.feature_svm <- .permutation_importance(svmModel, test_data, pfun_svm, pheno2)
 
         permutation.score_svm.model <- permutation.feature_svm |>
             dplyr::rename('permutation_score'='Importance') |>
@@ -950,7 +949,7 @@ OmicScan <- function(expMat,
 
         # -- Calculate shap values for variable importance 
         pfun_rf <- function(object, newdata) {
-            predict(object, newdata, type = "prob")[,2]  # Extract probabilities for the positive class
+            .rf_case(object, newdata, pheno2)
         }
         sample.shap.score_rf.model <- fastshap::explain(rfModel, X = test_data[,-1], 
             pred_wrapper = pfun_rf)
@@ -960,8 +959,7 @@ OmicScan <- function(expMat,
             dplyr::rename('shap_score'=2)
 
         # -- Calculate permutation-based feature importance
-        permutation.feature_rf <- vip::vi(rfModel, method = "permute", train = test_data, target = "Response",
-            metric = "logloss", pred_wrapper = pfun_rf, nsim = 100, reference_class = pheno2)
+        permutation.feature_rf <- .permutation_importance(rfModel, test_data, pfun_rf, pheno2)
 
         permutation.score_rf.model <- permutation.feature_rf |>
             dplyr::rename('permutation_score'='Importance') |>
@@ -980,14 +978,7 @@ OmicScan <- function(expMat,
         ######################################
         # cat("\n............................\n")
         cat("Running XGBoost model ...\n")
-        # Set parameters for XGBoost model
-        model_params <- list(objective = "binary:logistic",  
-            eval_metric = "logloss", eta = 0.1, max_depth = 3)
-
-        # Train the XGBoost model
-        xgb_model <- xgboost(data = as.matrix(train_data[,-1]), 
-            label = ifelse(train_data$Response == pheno1, 0, 1), # requires numeric outcome.
-            params = model_params, nrounds = 1000, verbose=0)
+        xgb_model <- .train_xgb_case(train_data, pheno2)
         xgboost_predictions <- stats::predict(xgb_model, as.matrix(test_data[,-1])) 
         
         # XGBoost predictions (probabilities) may be poorly calibrated. Let's calibrate it, if necessary.
@@ -1009,8 +1000,7 @@ OmicScan <- function(expMat,
 
         # -- Calculate permutation-based feature importance
         pfun_xgb <- function(object, newdata) {predict(object, as.matrix(newdata))}
-        permutation.feature_xgboost <- vip::vi(xgb_model, method = "permute", train = test_data, target = "Response",
-            metric = "logloss", pred_wrapper = pfun_xgb, nsim = 100, reference_class = pheno2)
+        permutation.feature_xgboost <- .permutation_importance(xgb_model, test_data, pfun_xgb, pheno2)
 
         permutation.score_xgboost.model <- permutation.feature_xgboost |>
             dplyr::rename('permutation_score'='Importance') |>
@@ -1042,8 +1032,7 @@ OmicScan <- function(expMat,
 
         # -- Calculate shap values for variable importance 
         pfun_knn <- function(object, newdata) {
-            knn_pred <- class::knn(train = train_data[,-1], test = newdata, cl = train_data[,1], k = 10, prob = TRUE)
-            attr(knn_pred, "prob")  # Extract probability for the predicted class
+            .knn_case(train_data, newdata, pheno2)
         }
         sample.shap.score_knn.model <- fastshap::explain(knn_model, X = test_data_knn[,-1], 
             pred_wrapper = pfun_knn)
@@ -1053,8 +1042,7 @@ OmicScan <- function(expMat,
             dplyr::rename('shap_score'=2)
         
         # -- Calculate permutation-based feature importance
-        permutation.feature_knn <- vip::vi(knn_model, method = "permute", train = test_data, target = "Response",
-            metric = "logloss", pred_wrapper = pfun_knn, nsim = 100, reference_class = pheno2)
+        permutation.feature_knn <- .permutation_importance(knn_model, test_data, pfun_knn, pheno2)
 
         permutation.score_knn.model <- permutation.feature_knn |>
             dplyr::rename('permutation_score'='Importance') |>
