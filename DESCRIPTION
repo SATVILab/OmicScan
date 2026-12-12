@@ -1,6 +1,6 @@
 Package: OmicScan
 Title: Biomarker Identification from RNA-seq Data.
-Version: 1.1.0
+Version: 1.1.1
 Authors@R: 
     person("Denis", "Awany", , "denis.awany@uct.ac.za", role = c("aut", "cre"))
 Description: This function processes RNA-seq data to identify potential biomarkers based on a multi-step process involving several statistical and machine learning algorithms.
@@ -9,6 +9,12 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.2
 Imports: 
+    Boruta,
+    crayon,
+    fastshap,
+    plyr,
+    pROC,
+    sva,
     caret,
     class,
     DALEX,
@@ -32,8 +38,10 @@ Imports:
     stringr,
     tibble,
     tidyr,
-    vip,
+    vip (>= 0.5.0),
+    yardstick,
     xgboost
 Depends: 
-    R (>= 3.5)
+    R (>= 4.1.0)
 LazyData: true
+Additional_repositories: https://bgreenwell.r-universe.dev
